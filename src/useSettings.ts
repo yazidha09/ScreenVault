@@ -1,0 +1,95 @@
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, type Settings, type SettingsView } from "./api";
+import { attempt } from "./overlays";
+
+/** Last known settings, so the first frame already has the right colours and start page. */
+export function cachedSettings(): Partial<Settings> {
+  try {
+    return JSON.parse(localStorage.settings ?? "{}");
+  } catch {
+    return {};
+  }
+}
+
+const darkSystem = matchMedia("(prefers-color-scheme: dark)");
+
+function readableOn(hex: string): string {
+  const [r, g, b] = [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.22 ? "#0c0e1a" : "#ffffff";
+}
+
+export function applyLook(s: Partial<Settings>) {
+  const root = document.documentElement;
+  const theme = s.theme ?? "dark";
+  root.dataset.theme = theme === "system" ? (darkSystem.matches ? "dark" : "light") : theme;
+  if (s.accent && /^#[0-9a-f]{6}$/i.test(s.accent)) {
+    root.style.setProperty("--accent", s.accent);
+    root.style.setProperty("--accent-text", readableOn(s.accent));
+  }
+}
+
+export function useSettings() {
+  const [view, setView] = useState<SettingsView | null>(null);
+  const latest = useRef(view);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** Saves happen one after the other, or a quick second one would undo the first. */
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+
+  const show = useCallback((v: SettingsView) => {
+    latest.current = v;
+    setView(v);
+    localStorage.settings = JSON.stringify(v.settings);
+  }, []);
+
+  useEffect(() => {
+    void attempt(api.settings()).then((v) => v && show(v));
+  }, [show]);
+
+  const s = view?.settings;
+  useEffect(() => {
+    if (!s) return;
+    applyLook(s);
+    const onSystem = () => applyLook(s);
+    darkSystem.addEventListener("change", onSystem);
+    return () => darkSystem.removeEventListener("change", onSystem);
+  }, [s]);
+  const zoom = s?.zoom;
+  useEffect(() => {
+    if (zoom) void getCurrentWebview().setZoom(zoom / 100);
+  }, [zoom]);
+
+  /** Saves at once; resolves with the result, or undefined if it was refused. */
+  const save = useCallback(
+    (change: Partial<Settings>): Promise<SettingsView | undefined> => {
+      const run = queue.current.then(async () => {
+        const now = latest.current;
+        if (!now) return;
+        clearTimeout(timer.current);
+        const next = await attempt(api.saveSettings({ ...now.settings, ...change }));
+        const result = next ?? (await attempt(api.settings()));
+        if (result) show(result);
+        return next;
+      });
+      queue.current = run.catch(() => {});
+      return run;
+    },
+    [show],
+  );
+
+  /** For sliders and the like: visible at once, saved when the user pauses. */
+  const adjust = useCallback(
+    (change: Partial<Settings>) => {
+      const now = latest.current;
+      if (!now) return;
+      show({ ...now, settings: { ...now.settings, ...change } });
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => void save({}), 300);
+    },
+    [save, show],
+  );
+
+  return { view, show, save, adjust };
+}
+
+export type SettingsHook = ReturnType<typeof useSettings>;

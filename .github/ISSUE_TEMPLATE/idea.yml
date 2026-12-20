@@ -1,0 +1,15 @@
+name: Suggest something
+description: An idea that would make ScreenVault better for you
+labels: [idea]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to do?
+      placeholder: I often send screenshots to my teacher, and I would like to...
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: How do you do it today?

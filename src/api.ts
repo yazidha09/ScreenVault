@@ -1,0 +1,313 @@
+import { invoke } from "@tauri-apps/api/core";
+
+export type Sort = "relevance" | "newest" | "oldest" | "name" | "size";
+export type LabelKind = "collection" | "tag";
+
+export interface Query {
+  text: string;
+  sort: Sort;
+  collectionId: number | null;
+  tagId: number | null;
+  formats: string[];
+  from: number | null;
+  to: number | null;
+  importedSince: number | null;
+  favorites: boolean;
+}
+
+export const EVERYTHING: Query = {
+  text: "",
+  sort: "newest",
+  collectionId: null,
+  tagId: null,
+  formats: [],
+  from: null,
+  to: null,
+  importedSince: null,
+  favorites: false,
+};
+
+export interface Item {
+  id: number;
+  filename: string;
+  capturedAt: number;
+  width: number;
+  height: number;
+  fileSize: number;
+  fileFormat: string;
+  status: "pending" | "ocr" | "done" | "failed";
+  favorite: boolean;
+  /** Length in ms, for recordings. */
+  duration: number | null;
+  snippet?: string;
+}
+
+export const isVideo = (i: Item) => i.fileFormat === "mp4";
+
+/** Something in a picture that can be acted on. */
+export interface Fact {
+  kind: "link" | "email" | "phone" | "wifi" | "text";
+  value: string;
+  /** Name of the wireless network. */
+  label: string | null;
+  fromCode: boolean;
+}
+
+export interface Detail extends Item {
+  filePath: string;
+  importedAt: number;
+  ocrText: string | null;
+  error: string | null;
+  managed: boolean;
+  /** Title of the window it was captured from. */
+  windowTitle: string | null;
+  sourcePath: string | null;
+  fileExists: boolean;
+  tagIds: number[];
+  collectionIds: number[];
+  facts: Fact[];
+}
+
+/** Opaque position in a result list; pass it back unchanged. */
+export type Cursor = { readonly __cursor: unique symbol };
+export interface Page {
+  items: Item[];
+  next: Cursor | null;
+  sort: Sort;
+  /** Where results begin that do not match exactly, by position in the whole list. */
+  sections: Section[];
+}
+export interface Section {
+  from: number;
+  /** Misspelt or missing words, or the picture shows what was searched for. */
+  reason: "close" | "picture";
+}
+
+export interface Label {
+  id: number;
+  name: string;
+  count: number;
+  /** Only collections have one. */
+  color: string | null;
+}
+export interface SavedSearch {
+  id: number;
+  name: string;
+  /** JSON written by this interface, see App. */
+  query: string;
+  collectionId: number | null;
+  tagId: number | null;
+}
+export interface Labels {
+  collections: Label[];
+  tags: Label[];
+  saved: SavedSearch[];
+}
+export interface Rule {
+  id: number;
+  words: string;
+  kind: LabelKind;
+  labelId: number;
+  labelName: string;
+}
+export interface Month {
+  year: number;
+  month: number;
+  from: number;
+  to: number;
+  count: number;
+}
+export interface DuplicateReport {
+  groups: { exact: boolean; items: Item[] }[];
+  totalGroups: number;
+  reclaimableBytes: number;
+}
+export interface Progress {
+  importFound: number;
+  importDone: number;
+  pendingImages: number;
+  pendingOcr: number;
+  pendingLooks: number;
+  paused: boolean;
+}
+export interface ImportSummary {
+  origin: "user" | "watch";
+  imported: number;
+  skipped: number;
+  failed: number;
+  failures: [string, string][];
+}
+export interface Settings {
+  storageDir: string;
+  cacheDir: string;
+  captureShortcut: string;
+  importMode: "copy" | "reference";
+  skipExactDuplicates: boolean;
+  watchedFolders: string[];
+  ocrEnabled: boolean;
+  ocrLanguage: string;
+  keepInTray: boolean;
+  theme: "dark" | "midnight" | "light" | "paper" | "system";
+  accent: string;
+  thumbSize: number;
+  thumbFit: "fill" | "whole";
+  captions: boolean;
+  zoom: number;
+  startPage: "all" | "recent" | "favorites";
+  shortcuts: Record<string, string>;
+  quickShortcut: string;
+  textShortcut: string;
+  captureTool: "screenVault" | "windows";
+  tagCaptures: "program" | "windowTitle" | "off";
+  copyImageAfterCapture: boolean;
+  captureCard: boolean;
+  copyTextAfterCapture: boolean;
+  openAfterCapture: boolean;
+  editAfterCapture: boolean;
+  /** The Print Screen key opens ScreenVault instead of the Windows tool. */
+  printScreen: boolean;
+  askedPrintScreen: boolean;
+  tourDone: boolean;
+  /** Unix ms; 0 until ScreenVault has been used. */
+  usedSince: number;
+  starNext: number;
+  starAsked: number;
+  editShortcut: string;
+  scrollShortcut: string;
+  recordShortcut: string;
+  recordFps: number;
+  recordSound: boolean;
+  recordPointer: boolean;
+  pictureSearch: boolean;
+}
+export type CaptureMode = "image" | "edit" | "text" | "scroll" | "video" | "gif";
+export interface DraftInfo {
+  number: number;
+  width: number;
+  height: number;
+  /** Just captured, and not saved anywhere yet. */
+  fresh: boolean;
+  name: string;
+}
+export interface PicturesState {
+  ready: boolean;
+  downloading: boolean;
+  /** Bytes to download. */
+  size: number;
+}
+export interface SettingsView {
+  settings: Settings;
+  problems: string[];
+  storageCloud: string | null;
+  launchAtLogin: boolean;
+  version: string;
+}
+export type ProjectPage = "repo" | "bug" | "idea" | "privacy";
+export interface Stats {
+  screenshots: number;
+  originalBytes: number;
+  withText: number;
+  failed: number;
+  databaseBytes: number;
+  cacheBytes: number;
+  formats: [string, number][];
+}
+export interface JobReport {
+  done: number;
+  skipped: number;
+  failed: [string, string][];
+  folder: string;
+}
+
+/** What a superseded search fails with; not an error worth showing. */
+export const CANCELLED = "cancelled";
+
+/** Sends a picture as raw pixels, which is much quicker than packing it first. */
+const sendPicture = (command: string, p: ImageData) =>
+  invoke<void>(command, new Uint8Array(p.data.buffer), {
+    headers: { "x-width": String(p.width), "x-height": String(p.height) },
+  });
+
+export const api = {
+  search: (query: Query, cursor: Cursor | null, limit: number, quick = false) =>
+    invoke<Page>("search", { query, cursor, limit, quick }),
+  count: (query: Query) => invoke<number>("count", { query }),
+  queryIds: (query: Query) => invoke<number[]>("query_ids", { query }),
+  items: (ids: number[]) => invoke<Item[]>("items", { ids }),
+  detail: (id: number) => invoke<Detail>("detail", { id }),
+  timeline: () => invoke<Month[]>("timeline"),
+  duplicates: (exact: boolean, distance: number) => invoke<DuplicateReport>("duplicates", { exact, distance }),
+
+  rename: (id: number, name: string) => invoke<string>("rename", { id, name }),
+  setFavorite: (ids: number[], on: boolean) => invoke<void>("set_favorite", { ids, on }),
+  setText: (id: number, text: string) => invoke<void>("set_text", { id, text }),
+  remove: (ids: number[], trashFiles: boolean) =>
+    invoke<{ deleted: number[]; failed: [string, string][] }>("delete", { ids, trashFiles }),
+  retry: (id: number | null) => invoke<void>("retry", { id }),
+  queueOcr: (all: boolean) => invoke<number>("queue_ocr", { all }),
+
+  labels: () => invoke<Labels>("labels"),
+  createLabel: (kind: LabelKind, name: string) => invoke<number>("label_create", { kind, name }),
+  renameLabel: (kind: LabelKind, id: number, name: string) => invoke<void>("label_rename", { kind, id, name }),
+  deleteLabel: (kind: LabelKind, id: number) => invoke<void>("label_delete", { kind, id }),
+  assignLabel: (kind: LabelKind, label: number, ids: number[], on: boolean) =>
+    invoke<void>("label_assign", { kind, label, ids, on }),
+
+  setColor: (id: number, color: string | null) => invoke<void>("label_color", { id, color }),
+  saveSearch: (search: Omit<SavedSearch, "id">) => invoke<number>("saved_create", { search }),
+  deleteSearch: (id: number) => invoke<void>("saved_delete", { id }),
+  rules: () => invoke<Rule[]>("rules"),
+  ruleCount: (words: string) => invoke<number>("rule_count", { words }),
+  createRule: (words: string, kind: LabelKind, label: number, existing: boolean) =>
+    invoke<number>("rule_create", { words, kind, label, existing }),
+  deleteRule: (id: number) => invoke<void>("rule_delete", { id }),
+
+  import: (paths: string[]) => invoke<void>("import", { paths }),
+  capture: (mode: CaptureMode = "image") => invoke<void>("capture", { mode }),
+  edit: (id: number) => invoke<void>("edit", { id }),
+  editorDraft: () => invoke<DraftInfo | null>("editor_draft"),
+  editorReady: () => invoke<void>("editor_ready"),
+  editorSave: (p: ImageData) => sendPicture("editor_save", p),
+  editorCopy: (p: ImageData) => sendPicture("editor_copy", p),
+  editorClose: (keep: boolean) => invoke<void>("editor_close", { keep }),
+  openFact: (f: Fact) => invoke<void>("open_fact", { kind: f.kind, value: f.value }),
+  toggleQuick: () => invoke<void>("toggle_quick"),
+  hideQuick: () => invoke<void>("hide_quick"),
+  takeOpening: () => invoke<number | null>("take_opening"),
+  showInMain: (id: number) => invoke<void>("show_in_main", { id }),
+  pasteImage: () => invoke<number>("paste_image"),
+  copyImage: (id: number) => invoke<void>("copy_image", { id }),
+  copyText: (text: string) => invoke<void>("copy_text", { text }),
+  reveal: (id: number) => invoke<void>("reveal", { id }),
+  openFile: (id: number) => invoke<void>("open_file", { id }),
+
+  picturesState: () => invoke<PicturesState>("pictures_state"),
+  picturesDownload: () => invoke<void>("pictures_download"),
+  picturesCancel: () => invoke<void>("pictures_cancel"),
+  picturesRemove: () => invoke<void>("pictures_remove"),
+  picturesWarm: () => invoke<void>("pictures_warm"),
+
+  openProject: (page: ProjectPage) => invoke<void>("open_project", { page }),
+
+  settings: () => invoke<SettingsView>("get_settings"),
+  saveSettings: (settings: Settings) => invoke<SettingsView>("update_settings", { settings }),
+  setLaunchAtLogin: (on: boolean) => invoke<SettingsView>("set_launch_at_login", { on }),
+  checkFolder: (path: string) => invoke<string | null>("check_folder", { path }),
+  screenshotsFolder: () => invoke<string | null>("screenshots_folder"),
+  stats: () => invoke<Stats>("stats"),
+  clearCache: () => invoke<void>("clear_cache"),
+  progress: () => invoke<Progress>("progress"),
+  setPaused: (paused: boolean) => invoke<void>("set_paused", { paused }),
+  ocrLanguages: () => invoke<{ tag: string; name: string }[]>("ocr_languages"),
+  openLanguageSettings: () => invoke<void>("open_language_settings"),
+
+  backup: (parent: string) => invoke<JobReport>("backup", { parent }),
+  restore: (folder: string) => invoke<JobReport>("restore", { folder }),
+  export: (ids: number[], folder: string) => invoke<JobReport>("export", { ids, folder }),
+  relocate: () => invoke<JobReport>("relocate"),
+};
+
+const media = navigator.userAgent.includes("Windows") ? "http://sv.localhost" : "sv://localhost";
+export const thumbUrl = (id: number) => `${media}/thumb/${id}`;
+export const fullUrl = (id: number) => `${media}/full/${id}`;
+export const draftUrl = (n: number) => `${media}/draft/${n}`;

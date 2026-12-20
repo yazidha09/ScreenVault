@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.png binary
+*.gif binary
+*.ico binary
+*.icns binary
+*.dll binary
+Cargo.lock linguist-generated
+package-lock.json linguist-generated
+THIRD-PARTY-NOTICES.txt linguist-generated

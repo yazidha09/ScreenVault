@@ -1,0 +1,136 @@
+<div align="center">
+
+<img src="src-tauri/icons/128x128@2x.png" width="96" alt="">
+
+# ScreenVault
+
+**Take screenshots, keep them in one place, and find them again by what is in them.**
+
+Free, private, for Windows. No account, nothing is uploaded.
+
+### [⬇ Download for Windows](https://github.com/yazidha09/ScreenVault/releases/latest)
+
+[Before you install](#before-you-install) · [First steps](#first-steps) · [Questions](#questions) · [Privacy](PRIVACY.md) · [Full guide](docs/GUIDE.md)
+
+<img src="docs/images/demo.gif" width="820" alt="Typing “red car” finds the screenshot of a red car, although no text in it says so">
+
+</div>
+
+## What it does
+
+| | |
+|---|---|
+| **Finds screenshots by their text** | Type a word you remember, such as a name, a price or an error message. Typing mistakes are fine. |
+| **Finds pictures by what they show** | Search for `red car` or `forest at night`, even if there is no text in the picture. Optional, see below. |
+| **Takes screenshots quickly** | Press one key, drag over what you want, let go. It can take over your Print Screen key. |
+| **Draws and blurs** | Arrows, boxes, text and numbers. Hide private parts before the picture is even saved. |
+| **Records the screen** | As a video with sound, or as a GIF. |
+| **Captures long pages** | Scrolls by itself and makes one long picture. |
+| **Copies text out of pictures** | And opens links, e-mail addresses and QR codes it finds in them. |
+| **Stays out of the way** | Uses about 3 MB of memory while it waits next to the clock. |
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/library.png" alt="All screenshots, sorted by day"><br>Everything in one place</td>
+<td width="50%"><img src="docs/images/capture.png" alt="Selecting a part of the screen"><br>Drag over what you want</td>
+</tr>
+<tr>
+<td><img src="docs/images/editor.png" alt="Arrows, boxes, text and blur on a screenshot"><br>Point at things, hide what is private</td>
+<td><img src="docs/images/actions.png" alt="Phone number, link and e-mail address found in a screenshot"><br>Links, numbers and addresses, ready to use</td>
+</tr>
+</table>
+
+## Before you install
+
+**You need**
+
+- Windows 11, or Windows 10 version 2004 or newer (64-bit). ScreenVault has been tested on Windows 11 only so far.
+- About 70 MB of free space, plus room for your screenshots.
+- No administrator password, and no account.
+
+**How to install**
+
+1. Open the [download page](https://github.com/yazidha09/ScreenVault/releases/latest) and, under **Assets**, click the file that ends in **`-setup.exe`**.
+2. Open the downloaded file.
+3. Windows may show a blue window saying **“Windows protected your PC”**. Click **More info**, then **Run anyway**.
+4. Follow the steps. ScreenVault starts and shows you around.
+
+> **Why does Windows warn me?** Windows shows this for every new program whose maker has not paid for a signing
+> certificate. It does not mean that something bad was found. Only continue if you downloaded the file from
+> **github.com/yazidha09/ScreenVault**. To be completely sure, compare its fingerprint with the one on the download
+> page. In PowerShell: `Get-FileHash "$HOME\Downloads\ScreenVault_0.8.1_x64-setup.exe"`
+
+This is an early version. It works well on the computers it has been tested on, but you may find problems others have
+not. Please [tell me about them](https://github.com/yazidha09/ScreenVault/issues/new?template=bug_report.yml).
+
+## First steps
+
+The welcome tour shows you this when you start ScreenVault for the first time:
+
+1. Press **Print Screen** (also called **PrtSc** or **Impr écran**), or `Alt` + `Shift` + `S`.
+2. Drag over the part of the screen you want, and let go.
+3. Later, open ScreenVault and type a word from the picture.
+
+The most useful keys:
+
+| Keys | What happens |
+|---|---|
+| `Print Screen` or `Alt` `Shift` `S` | Take a screenshot |
+| `Alt` `Shift` `E` | Take one and draw on it, or blur parts of it |
+| `Alt` `Shift` `T` | Copy the text in a part of the screen |
+| `Alt` `Shift` `D` | Capture a long page that scrolls |
+| `Alt` `Shift` `V` | Record the screen. Any of these keys stops the recording |
+| `Alt` `Shift` `F` | Find a screenshot without opening the window |
+
+All of them can be changed under Settings. The [full guide](docs/GUIDE.md) explains everything else.
+
+**Finding pictures by what they show** needs one download of 208 MB. Turn it on under **Settings → Text and pictures**.
+It works best in English.
+
+## Questions
+
+**Is it really free?** Yes, completely. The code is open, so anyone can check what it does.
+
+**Can anyone see my screenshots?** No. They never leave your computer. The [privacy page](PRIVACY.md) explains it in plain words.
+
+**Where are my screenshots?** In the folder `ScreenVault` in your user folder, as normal picture files. You can open them
+with any program.
+
+**I closed the window. Is it still running?** Yes, next to the clock, so that the keys keep working. Right-click its icon
+and choose **Quit** to stop it.
+
+**Print Screen still opens the Windows tool.** Turn on **Settings → General → Use Print Screen**. ScreenVault has to be
+running.
+
+**How do I update?** Quit ScreenVault, then download and run the newest setup file. Your screenshots and settings stay.
+
+**How do I remove it?** Windows Settings → Apps → ScreenVault → Uninstall. Your screenshots stay in their folder. Delete
+the folder yourself if you no longer want them.
+
+## Something does not work?
+
+[Report a problem](https://github.com/yazidha09/ScreenVault/issues/new?template=bug_report.yml) or
+[suggest something](https://github.com/yazidha09/ScreenVault/issues/new?template=idea.yml). Please check that the
+pictures you attach show nothing private: everyone can see them there.
+
+If you like ScreenVault, a ⭐ at the top of this page helps others to find it. Thank you!
+
+## For developers
+
+Rust, [Tauri 2](https://tauri.app), SQLite and React. Needs [Rust](https://rustup.rs), Node 20 or newer and the Visual
+Studio C++ Build Tools.
+
+```sh
+npm install
+npm run tauri dev        # run with live reload
+npm run tauri build      # installer, in <target>/release/bundle/nsis
+cargo test --workspace
+```
+
+Set `SCREENVAULT_DATA` to a folder to run against a separate library. `src-tauri/runtime` holds Microsoft's ONNX Runtime
+1.32 (from its NuGet package) and the Visual C++ files it needs; they are only loaded for picture search.
+
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how it works, with measurements and known limits.
+[CHANGELOG.md](CHANGELOG.md) lists what is new.
+
+[MIT License](LICENSE). ScreenVault uses the work of many others, see [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).

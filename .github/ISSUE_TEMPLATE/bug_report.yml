@@ -1,0 +1,46 @@
+name: Report a problem
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for helping! Please write in simple words, in English or French.
+        **Everyone can read this page.** Do not attach pictures with private things in them.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      placeholder: When I press Stop, the recording goes on.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can I make it happen, too?
+      description: What did you do just before?
+      placeholder: |
+        1. I pressed Alt + Shift + V
+        2. I selected a window
+        3. ...
+  - type: dropdown
+    id: often
+    attributes:
+      label: How often does it happen?
+      options: [Every time, Sometimes, It happened once]
+  - type: input
+    id: version
+    attributes:
+      label: Version of ScreenVault
+      description: You find it under Settings, Help and privacy.
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Version of Windows
+      description: "For example: Windows 11, or 10.0.22631"
+  - type: input
+    id: screens
+    attributes:
+      label: How many screens do you use?

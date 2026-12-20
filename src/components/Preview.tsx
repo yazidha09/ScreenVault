@@ -1,0 +1,397 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  api,
+  type Detail,
+  type Fact,
+  fullUrl,
+  isVideo,
+  type Item,
+  type Label,
+  type LabelKind,
+  type Labels,
+  thumbUrl,
+} from "../api";
+import { bytes, clock, longDate } from "../format";
+import { attempt, toast } from "../overlays";
+import { Icon, type IconName } from "./Icon";
+import { createLabel } from "./Sidebar";
+
+interface Props {
+  item: Item;
+  labels: Labels;
+  onClose: () => void;
+  onStep: (by: number) => void;
+  onZoom: () => void;
+  onDelete: (managed: boolean) => void;
+  onRename: () => void;
+  onFavorite: () => void;
+  /** Absent for what cannot be drawn on. */
+  onDraw?: () => void;
+  onLabelsChanged: () => void;
+}
+
+export function Preview({ item, labels, onClose, onStep, onZoom, onDelete, onRename, onFavorite, onDraw, onLabelsChanged }: Props) {
+  const [detail, setDetail] = useState<Detail | null>(null);
+  const [failed, setFailed] = useState(false);
+  const id = item.id;
+
+  const load = useCallback(async () => {
+    try {
+      const d = await api.detail(id);
+      setDetail((old) => (old === null || old.id === id || d.id === id ? d : old));
+    } catch {
+      setDetail(null);
+    }
+  }, [id]);
+  // Text and status arrive while processing, so reload when the item changes state.
+  useEffect(() => void load(), [load, item.status, item.filename, labels]);
+  useEffect(() => setFailed(false), [id]);
+
+  const d = detail?.id === id ? detail : null;
+  const action = (icon: IconName, title: string, run: () => void, disabled = false) => (
+    <button className="icon" title={title} aria-label={title} onClick={run} disabled={disabled}>
+      <Icon name={icon} />
+    </button>
+  );
+
+  return (
+    <aside className="preview" aria-label="Preview">
+      <header>
+        {action("left", "Previous", () => onStep(-1))}
+        {action("right", "Next", () => onStep(1))}
+        <span className="spacer" />
+        <button
+          className={item.favorite ? "icon on" : "icon"}
+          title={item.favorite ? "Remove from favorites" : "Add to favorites"}
+          aria-label="Favorite"
+          aria-pressed={item.favorite}
+          onClick={onFavorite}
+        >
+          <Icon name="star" filled={item.favorite} />
+        </button>
+        {onDraw && action("edit", "Draw or blur", onDraw, !d?.fileExists)}
+        {action("copy", isVideo(item) ? "Copy video file" : "Copy image", async () => {
+          if ((await attempt(api.copyImage(id).then(() => true))) === true) toast(isVideo(item) ? "Video copied" : "Image copied");
+        }, !d?.fileExists)}
+        {action("open", "Open in default app", () => void attempt(api.openFile(id)), !d?.fileExists)}
+        {action("folder", "Show in folder", () => void attempt(api.reveal(id)), !d?.fileExists)}
+        {action("trash", "Delete", () => onDelete(d?.managed ?? true))}
+        {action("close", "Close preview", onClose)}
+      </header>
+      <div className="scroll">
+        {isVideo(item) && !failed ? (
+          <div className="stage">
+            <video key={id} src={fullUrl(id)} poster={thumbUrl(id)} controls loop onError={() => setFailed(true)} />
+          </div>
+        ) : (
+        <button className="stage" onClick={onZoom} title="View full size" aria-label="View full size">
+          {failed ? (
+            <span className="missing">
+              <Icon name="warning" size={26} />
+              {d && !d.fileExists ? "The original file is missing" : "This image cannot be displayed"}
+            </span>
+          ) : (
+            <img
+              key={id}
+              src={fullUrl(id)}
+              alt={item.filename}
+              style={{
+                aspectRatio: item.width ? `${item.width} / ${item.height}` : undefined,
+                backgroundImage: item.status === "pending" ? undefined : `url(${thumbUrl(id)})`,
+              }}
+              onError={() => setFailed(true)}
+            />
+          )}
+        </button>
+        )}
+
+        <div className="title">
+          <h2 className="selectable">{item.filename}</h2>
+          {action("edit", "Rename", onRename)}
+        </div>
+
+        {d?.error && (
+          <div className="notice bad">
+            <Icon name="warning" />
+            <span>{d.error}</span>
+            <button onClick={() => attempt(api.retry(id))}>Try again</button>
+          </div>
+        )}
+
+        {d && d.facts.length > 0 && <Facts facts={d.facts} />}
+
+        {d && (
+          <>
+            <LabelPicker kind="collection" all={labels.collections} chosen={d.collectionIds} id={id} onChanged={onLabelsChanged} />
+            <LabelPicker kind="tag" all={labels.tags} chosen={d.tagIds} id={id} onChanged={onLabelsChanged} />
+            <TextSection key={`${id}:${d.ocrText ?? ""}`} detail={d} onSaved={load} />
+            <section>
+              <h3>Details</h3>
+              <dl className="selectable">
+                <dt>Captured</dt>
+                <dd>{longDate(d.capturedAt)}</dd>
+                <dt>Added</dt>
+                <dd>{longDate(d.importedAt)}</dd>
+                {d.width > 0 && (
+                  <>
+                    <dt>Dimensions</dt>
+                    <dd>
+                      {d.width} × {d.height}
+                    </dd>
+                  </>
+                )}
+                {d.duration !== null && (
+                  <>
+                    <dt>Length</dt>
+                    <dd>{clock(d.duration)}</dd>
+                  </>
+                )}
+                <dt>Size</dt>
+                <dd>
+                  {bytes(d.fileSize)} {d.fileFormat.toUpperCase()}
+                </dd>
+                {d.windowTitle && (
+                  <>
+                    <dt>Window</dt>
+                    <dd className="path">{d.windowTitle}</dd>
+                  </>
+                )}
+                <dt>Location</dt>
+                <dd className="path">{d.filePath}</dd>
+              </dl>
+            </section>
+          </>
+        )}
+      </div>
+    </aside>
+  );
+}
+
+const FACT_ICONS: Record<Fact["kind"], IconName> = { link: "link", email: "mail", phone: "phone", wifi: "wifi", text: "code" };
+const FACT_ACTIONS: Partial<Record<Fact["kind"], string>> = { link: "Open", email: "Write", phone: "Call" };
+
+/** Links, addresses, numbers and QR codes found in the picture. */
+function Facts({ facts }: { facts: Fact[] }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? facts : facts.slice(0, 5);
+  return (
+    <section>
+      <h3>Found in this picture</h3>
+      <ul className="facts">
+        {shown.map((f) => {
+          const what = FACT_ACTIONS[f.kind];
+          const copied = f.kind === "wifi" ? "Password copied" : "Copied";
+          return (
+            <li key={f.kind + f.value}>
+              <Icon name={f.fromCode && f.kind === "link" ? "code" : FACT_ICONS[f.kind]} size={16} />
+              <span className="selectable" title={f.fromCode ? "From a QR code" : undefined}>
+                {f.label !== null ? `${f.label}: ${f.value || "no password"}` : f.value}
+              </span>
+              {what && <button onClick={() => void attempt(api.openFact(f))}>{what}</button>}
+              <button
+                className="icon"
+                title={f.kind === "wifi" ? "Copy password" : "Copy"}
+                aria-label="Copy"
+                onClick={async () => {
+                  if ((await attempt(api.copyText(f.value).then(() => true))) === true) toast(copied);
+                }}
+              >
+                <Icon name="copy" size={15} />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {facts.length > 5 && (
+        <button className="quiet" onClick={() => setAll(!all)}>
+          {all ? "Show fewer" : `Show ${facts.length - 5} more`}
+        </button>
+      )}
+    </section>
+  );
+}
+
+function TextSection({ detail, onSaved }: { detail: Detail; onSaved: () => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const text = detail.ocrText;
+  const reading = detail.status === "pending" || detail.status === "ocr";
+  return (
+    <section>
+      <header>
+        <h3>Text in image</h3>
+        {draft === null && (
+          <>
+            {text && (
+              <button
+                className="quiet"
+                onClick={async () => {
+                  if ((await attempt(api.copyText(text).then(() => true))) === true) toast("Text copied");
+                }}
+              >
+                <Icon name="copy" size={15} />
+                Copy
+              </button>
+            )}
+            {!reading && (
+              <button className="quiet" onClick={() => setDraft(text ?? "")}>
+                <Icon name="edit" size={15} />
+                Edit
+              </button>
+            )}
+          </>
+        )}
+      </header>
+      {draft !== null ? (
+        <>
+          <textarea value={draft} onChange={(e) => setDraft(e.target.value)} aria-label="Text in image" autoFocus rows={8} />
+          <div className="buttons">
+            <button onClick={() => setDraft(null)}>Cancel</button>
+            <button
+              className="primary"
+              onClick={async () => {
+                await attempt(api.setText(detail.id, draft));
+                setDraft(null);
+                onSaved();
+              }}
+            >
+              Save
+            </button>
+          </div>
+        </>
+      ) : text ? (
+        <pre className="selectable">{text}</pre>
+      ) : (
+        <p className="hint">
+          {reading ? "Reading text…" : text === "" ? "No text found in this image." : "Text has not been read for this image."}
+        </p>
+      )}
+    </section>
+  );
+}
+
+interface PickerProps {
+  kind: LabelKind;
+  all: Label[];
+  chosen: number[];
+  id: number;
+  onChanged: () => void;
+}
+
+function LabelPicker({ kind, all, chosen, id, onChanged }: PickerProps) {
+  const assign = async (label: number, on: boolean) => {
+    await attempt(api.assignLabel(kind, label, [id], on));
+    onChanged();
+  };
+  const on = all.filter((l) => chosen.includes(l.id));
+  const off = all.filter((l) => !chosen.includes(l.id));
+  return (
+    <section>
+      <h3>{kind === "collection" ? "Collections" : "Tags"}</h3>
+      <div className="chips">
+        {on.map((l) => (
+          <button key={l.id} className="chip" title={`Remove from ${l.name}`} onClick={() => assign(l.id, false)}>
+            {l.name}
+            <Icon name="close" size={12} />
+          </button>
+        ))}
+        <select
+          className="chip add"
+          value=""
+          aria-label={`Add ${kind}`}
+          onChange={async (e) => {
+            const value = e.target.value;
+            const label = value === "new" ? await createLabel(kind) : Number(value);
+            if (label) await assign(label, true);
+          }}
+        >
+          <option value="" disabled hidden>
+            + Add
+          </option>
+          {off.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.name}
+            </option>
+          ))}
+          <option value="new">New {kind}…</option>
+        </select>
+      </div>
+    </section>
+  );
+}
+
+/** Full-window viewer. Wheel zooms around the pointer, dragging pans. */
+export function Lightbox({ item, onClose, onStep }: { item: Item; onClose: () => void; onStep: (by: number) => void }) {
+  const [view, setView] = useState({ scale: 1, x: 0, y: 0 });
+  const box = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; y: number } | null>(null);
+  const moved = useRef(false);
+  useEffect(() => setView({ scale: 1, x: 0, y: 0 }), [item.id]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape" || e.key === "Enter") onClose();
+      else if (e.key === "ArrowRight") onStep(1);
+      else if (e.key === "ArrowLeft") onStep(-1);
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    addEventListener("keydown", key, true);
+    return () => removeEventListener("keydown", key, true);
+  }, [onClose, onStep]);
+  return (
+    <div
+      className="lightbox"
+      ref={box}
+      onWheel={(e) => {
+        const r = box.current!.getBoundingClientRect();
+        const px = e.clientX - r.width / 2;
+        const py = e.clientY - r.height / 2;
+        const factor = Math.exp(-e.deltaY / 400);
+        setView((v) => {
+          const scale = Math.min(12, Math.max(1, v.scale * factor));
+          const k = scale / v.scale;
+          return scale === 1 ? { scale, x: 0, y: 0 } : { scale, x: px - (px - v.x) * k, y: py - (py - v.y) * k };
+        });
+      }}
+      onPointerDown={(e) => {
+        if ((e.target as HTMLElement).closest("button, video")) return;
+        drag.current = { x: e.clientX, y: e.clientY };
+        moved.current = false;
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        const from = drag.current;
+        if (!from) return;
+        const [dx, dy] = [e.clientX - from.x, e.clientY - from.y];
+        if (!moved.current && Math.hypot(dx, dy) < 4) return;
+        moved.current = true;
+        drag.current = { x: e.clientX, y: e.clientY };
+        setView((v) => (v.scale === 1 ? v : { ...v, x: v.x + dx, y: v.y + dy }));
+      }}
+      onPointerUp={() => {
+        if (drag.current && !moved.current && view.scale === 1) onClose();
+        drag.current = null;
+      }}
+    >
+      {isVideo(item) ? (
+        <video key={item.id} src={fullUrl(item.id)} poster={thumbUrl(item.id)} controls autoPlay loop />
+      ) : (
+        <img
+          src={fullUrl(item.id)}
+          alt={item.filename}
+          draggable={false}
+          style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
+        />
+      )}
+      <button className="icon prev" onClick={() => onStep(-1)} aria-label="Previous">
+        <Icon name="left" size={24} />
+      </button>
+      <button className="icon next" onClick={() => onStep(1)} aria-label="Next">
+        <Icon name="right" size={24} />
+      </button>
+      <button className="icon shut" onClick={onClose} aria-label="Close">
+        <Icon name="close" size={22} />
+      </button>
+    </div>
+  );
+}

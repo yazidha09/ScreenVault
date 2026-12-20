@@ -1,0 +1,24 @@
+[workspace]
+members = ["crates/core", "src-tauri"]
+resolver = "2"
+
+[workspace.package]
+version = "0.8.1"
+repository = "https://github.com/yazidha09/ScreenVault"
+license = "MIT"
+authors = ["yazidha09"]
+edition = "2021"
+
+# Image decoding, hashing and SQLite are unusably slow unoptimised; keep our own crates debuggable.
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+# Image resizing is generic code compiled into this crate; unoptimised it is 20x slower.
+[profile.dev.package.screenvault-core]
+opt-level = 2

@@ -1,0 +1,11 @@
+node_modules/
+dist/
+target/
+*.log
+.cargo/config.toml
+src-tauri/gen/
+*.db
+*.db-*
+.env*
+Thumbs.db
+.DS_Store

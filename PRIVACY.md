@@ -1,0 +1,61 @@
+# Privacy
+
+**Your screenshots stay on your computer.** ScreenVault has no account, no server, no tracking and no ads. I, the maker,
+cannot see your pictures, what you search for, or that you use ScreenVault at all.
+
+*Applies to ScreenVault 0.8.1. Last changed on 20 December 2026.*
+
+## What is kept, and where
+
+Everything is in the folder `ScreenVault` in your user folder (for example `C:\Users\Anna\ScreenVault`):
+
+| What | Why |
+|---|---|
+| Your screenshots and recordings | As normal files that you can open, copy and delete yourself |
+| The text found in them, and the title of the window they show | So that you can search for them |
+| Small previews | So that the gallery opens quickly |
+| Names, tags, collections, favorites and your settings | Because you chose them |
+
+If you turn on picture search, a description of each picture in numbers is kept there, too. The model that makes it is in
+`AppData\Local\com.screenvault.desktop`, together with the files Windows needs to draw the window.
+
+These files are **not encrypted**. Anyone who can use your Windows account can open them, like your other documents.
+
+If you move the folder into OneDrive, Dropbox or a similar service, that service uploads it. ScreenVault warns you before
+you choose such a folder.
+
+## When ScreenVault goes online
+
+Only when you press a button for it:
+
+- **Download for picture search:** gets 208 MB from huggingface.co, once. Like every website, it sees your internet
+  address. Nothing about you or your pictures is sent.
+- **Opening a link, e-mail address or phone number** found in a picture: opens your browser, e-mail or phone program.
+- **“Star on GitHub”, “Report a problem”, “Suggest something” and the privacy page:** open GitHub in your browser. For a
+  problem report, the versions of ScreenVault and Windows are filled in. You see them and decide whether to send them.
+
+ScreenVault does not look for updates by itself.
+
+## What it does not do
+
+- It does not watch what you type or copy. The clipboard is read only when you press Paste, or when you use the Windows
+  snipping tool through ScreenVault.
+- It never uses the microphone or camera. Screen recordings contain the sound your computer plays; this can be turned off.
+- It does not take screenshots by itself.
+
+## What I do not control
+
+Windows draws ScreenVault's window with **Microsoft WebView2**, which is part of Windows. It may contact Microsoft on its
+own, for example to check for its own updates. I have switched off what can be switched off. Your screenshots are not part
+of it. Microsoft explains it in the [WebView2 documentation](https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy).
+
+## Removing everything
+
+1. Uninstall ScreenVault in the Windows settings.
+2. Delete the folder `ScreenVault` in your user folder. **This deletes your screenshots.**
+3. Delete the folder `com.screenvault.desktop` in `AppData\Local`.
+
+## Questions
+
+Please [open an issue](https://github.com/yazidha09/ScreenVault/issues). Everyone can read what is written there, so do
+not include anything private.

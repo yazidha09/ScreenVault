@@ -1,0 +1,299 @@
+# Architecture
+
+```
+crates/core    engine: storage, processing, search. No knowledge of Tauri or the interface.
+src-tauri      desktop shell: window, tray, shortcut, capture, commands, image protocol.
+src            React interface. Talks to the shell only through src/api.ts.
+```
+
+## Processing
+
+```
+scan ──bounded queue──> import (1 thread) ──> database: 'pending'
+                                                   │
+                       image workers (up to 4) <───┘  decode, thumbnail, hashes ──> 'ocr'
+                         OCR workers (up to 3) <──────────────────────────────────────┘  ──> 'done'
+                                                                                              │
+                         look worker (1) <────────────────────────────────────────────────────┘
+                           QR codes, then what the picture shows (column `looked`)
+```
+
+Progress is a column in the database, not state in memory. Each stage has a dispatcher that feeds a
+small queue from `processing_status`, so an interrupted run resumes by itself and a large backlog
+uses no memory. Folders still being imported are kept in `pending_imports` and scanned again after a
+crash; files already imported are recognised by path and modification time.
+
+Workers run below normal priority and block when idle. Results are announced to the interface at most
+five times a second.
+
+## Memory and startup
+
+The web view is by far the most expensive part, so it exists only while a window does (`window.rs`). Started
+with `--hidden`, as at sign-in, ScreenVault is one process with a tray icon, the shortcuts and the capture
+tool, none of which need it. A closed window is kept for a minute, so that it reopens instantly, then
+destroyed; with the last one the caches for searching go, too (`Vault::rest`). Windows with a running job or
+an unsaved drawing stay.
+
+| Measured on an i7-13650HX | 0.6 | 0.7 |
+| --- | --- | --- |
+| Started at sign-in: private memory | 79 to 82 MB in 7 processes | 3 MB in 1 process |
+| The same: processor time | 1.3 to 1.6 s | 0.02 to 0.03 s |
+| One minute after closing the window | as with the window open | 7 MB |
+| Idle | - | 0 ms of processor time in 20 s |
+| Opening the window from the tray | already loaded | 0.26 s to the first picture |
+
+Unfinished processing waits for a minute after sign-in, unless the user opens or captures something
+(`Pipeline::begin`). The text recogniser is let go after 20 idle seconds, the picture model after four minutes.
+
+A window may not exist when something wants to tell it which screenshot to show. That is therefore kept in
+`Windows::opening`, and the window asks for it when it is ready.
+
+## File safety
+
+- Copies are written to a temporary name and moved into place when complete; names are claimed
+  atomically, so nothing is overwritten.
+- Deleting goes through the Recycle Bin. The library entry is removed only after that succeeded.
+- Moving the storage folder verifies each copy by checksum before the old file is removed.
+- Restoring a backup merges. It never replaces or removes anything.
+- Deleted images from watched folders are remembered in `forgotten_sources` so they do not return.
+
+## Search
+
+A query becomes a few bitmaps of ids (text match, collection, tag, recently added), which are
+intersected. Then:
+
+- up to 2,000 candidates: fetch and sort them;
+- more: walk the index of the chosen order and keep ids in the bitmap until the page is full.
+
+Both are fast where the other is slow. Paging uses the last sort key rather than an offset. "Best
+match" ranks with BM25 up to 5,000 matches; beyond that newest-first is used, and the sort menu says
+so. A new search interrupts the running one inside SQLite.
+
+### What pictures show
+
+`vision.rs` runs Google's SigLIP (base, 16 px patches, 224 px, 8-bit weights, Apache 2.0) with ONNX
+Runtime on the processor. Pictures and phrases become 768 numbers each that point in similar directions
+when they belong together. They are stored as bytes in `looks` and compared with all pictures at once:
+10 ms for 100,000.
+
+| Measured with `--example look` on 300 photos and 120 game screenshots | |
+| --- | --- |
+| Right photo among the first five for its caption | 96.7% |
+| Right game among the first twelve for its name | 81.7% |
+| Time per search | 19 ms |
+| Time per picture, one core, in the background | about 0.2 s, 0.4 s for 1080p including QR codes |
+
+The newer SigLIP 2 was tried in the same form; it is 170 MB larger and did worse (81% and 42%).
+
+- The model is not in the installer. `Eyes::download` fetches it once when the user asks, from a pinned
+  revision, checks every file against its SHA-256, and continues where an interrupted download stopped.
+- The runtime library is loaded on first use, never at startup, so a problem with it cannot keep the app
+  from opening. The model leaves the memory after four idle minutes.
+- A picture counts as a match from an agreement of 0.055, if it also reaches 60% of the best one and
+  stands out from the rest of the library. Made-up words therefore find nothing. The numbers come from the
+  same test set: 99% of wrong pairs stay below 0.053, while right ones have 0.08 in the middle.
+- Pictures more than 2.4 times as long as wide are cut into up to eight parts, and the best part counts.
+- Text matches always come first. Then pictures, or close matches if those cover most of the query.
+
+### Close matches
+
+With fewer than 20 exact matches, images that match *most* of the query are added under their own
+heading. This matters because recognition is never perfect: one unread word must not hide an image.
+
+- Every distinct word in the library is kept in `words`. `fuzzy.rs` holds them in memory once needed and
+  finds those one or two typing mistakes away, those containing the term, and joined or split words.
+- Each term is worth more the rarer it is, so "sons of the forest" is about "sons" and "forest" in any
+  language, without a list of filler words. An image must cover 40% of the query's worth.
+- Quoted phrases are never guessed at.
+
+The FTS5 table is contentless and kept in sync by triggers, all built on the `search_source` view.
+`sv_index()` adds words that help finding things: parts of camelCase names, and likely OCR misreads
+corrected (`Nu11Pointer` also as `NullPointer`). Because the view needs that function, the database
+can be read but not written by other SQLite tools.
+
+## Text recognition
+
+Windows' built-in engine, behind the `OcrEngine` trait. Each image is read at its own size and
+enlarged up to 2x, and the two results are merged by line position. Word recall on 40 renderings
+(Consolas, Cascadia Mono, Segoe UI, Arial; 7 to 14 pt; dark and light):
+
+| Preprocessing | Recall |
+| --- | --- |
+| none | 70.5% |
+| 1.5x | 83.7% |
+| 2x | 86.3% |
+| 3x | 86.5% |
+| **original + 2x merged (used)** | **86.9%** |
+
+Merging also recovers whole lines that the enlarged pass sometimes drops.
+
+Coloured titles need more: dark red on black is nearly invisible in brightness. If the image has enough
+colour, two further passes read its *saturation*, at full and half size, and add lines found nowhere
+else. On 60 poster-like images with ten colour pairs this raised titles found from 74% to 98%, without
+adding stray words.
+
+When recognition improves, `ocr::VERSION` is raised and existing images are read again once, in the
+background. Text edited by the user is kept (`text_edited`).
+
+## Capture
+
+`src-tauri/src/snip` is a native tool without a web view. One thread owns the overlay and card windows,
+which exist, hidden, from startup. A capture copies the desktop into memory, paints the overlay off screen
+and reveals it complete. Pointer moves repaint only what changed, directly, without timers.
+
+| | Own tool | Windows snipping tool |
+| --- | --- | --- |
+| Shortcut to visible (1920 x 1080) | about 40 ms | about 510 ms |
+
+A frame took 0.7 ms at the median and 3.6 ms at most over 2,400 pointer moves. Memory for the pictures
+is held only while the overlay is open.
+
+The windows on screen are listed, front to back with their titles, at the moment the desktop is copied. A
+capture belongs to the window that was clicked, or else to the one visible in more than half of the area.
+Its program is named after the description in the executable, as in Task Manager; for programs that host
+others (Java, store apps) and engines that leave a placeholder there, the window title is used.
+`program_tags` remembers the tag of each program by id, so renaming a tag is respected.
+
+Handlers never run inside one another: state is in a `RefCell`, and messages Windows sends in the middle of
+our own calls fall through to the default handling. `windows_tool.rs` drives the Windows tool for those who
+prefer it, and is the fallback if ours cannot start.
+
+### The Print Screen key
+
+Windows opens its own tool with this key unless `PrintScreenKeyForSnippingEnabled` says otherwise.
+`print_screen.rs` switches that off only while ScreenVault runs and the user wants it. The earlier value is
+kept under `HKCU\Software\ScreenVault` and restored when the option is turned off, on exit, and by the
+uninstaller (`installer.nsh`). Right after the setting changes, Windows accepts a registration of the key
+but never delivers it, so it is repeated until the key is really held. `Win+Shift+S` belongs to Windows and cannot be registered by programs.
+
+### Scrolling pages
+
+`scroll.rs` turns the mouse wheel, waits until the area is still, and hands each picture to
+`core/stitch.rs`. How far the page moved is decided by a vote: the picture is divided into narrow columns,
+and every row of pixels that occurs exactly once in both pictures votes for the distance between its two
+positions. Headers that stay in place, scroll bars and moving pictures are outvoted. Programs that draw text
+anew at each position have no equal rows; for them the brightness profile of the rows is compared.
+
+Each picture replaces everything from 35% of its height down. Fixed headers are above that line and buttons
+floating at the bottom are overwritten by the next picture, so both appear only once. If a picture has
+nothing in common with the last one, it goes back and takes a smaller step.
+
+On a 3,600 px page in a classic window, no row differs from the original. A web page of 150 rows with a
+sticky header and a floating button, in Edge with smooth scrolling, has every row once; 8,200 px take 10 s.
+
+### Recording
+
+`snip/screen.rs` reads the desktop from the graphics card (desktop duplication) and falls back to GDI across
+monitors or if that is interrupted. `record.rs` adds the pointer and hands pictures to a thread that writes
+MP4 through Media Foundation (`core/video.rs`, graphics card encoder if there is one) or GIF
+(`core/animation.rs`, which stores only what changed and keeps exact colours up to 255). Pictures are sent
+only when something has changed. Sound comes from WASAPI loopback; gaps are filled with silence so that it
+stays in step.
+
+A 1920 x 1080 recording used 31% of one core at 30 pictures a second and 51% at 60. The border and panel
+are excluded from captures. An unfinished file is removed at the next start, as it cannot be played.
+
+While something is recorded or scrolled, every capture shortcut ends it. It must never open the capture
+screen: that covers everything with a still picture, so the computer seems frozen while the recording goes on
+behind it, and its stop button is only an image. For the same reason capture shortcuts are ignored for 1.2 s
+afterwards. `Busy`, `Saving` and the guard in `capture::session` are released however the work ends, so
+neither the panel nor the lock can stay behind, and quitting waits for what is being saved.
+
+GIFs are limited to 12 pictures a second, 960 px, and about 1 MB a second on average. Above that, pictures
+are left out, never the last one. Changes nobody can see (5 of 255 levels) are not written. A minute of
+noise, the worst case, takes 65 MB instead of 420 MB.
+
+A window must never send itself messages without end: painting and clicks come last in its queue and would never
+get their turn. The panel once asked to be told when the mouse leaves *while* being told so. It was dead from the
+first time the mouse had left it, and one processor core was busy. `the_panel_still_answers_after_the_mouse_has_left_it`
+guards against that.
+
+Checked with real mouse and keyboard input, including a mouse that wanders over the panel and away again: five ways to stop each kind, repeated and random key presses,
+stopping at once, quitting while recording, one minute under full load, and without desktop duplication.
+
+### Drawing
+
+The editor is a third window (`src/editor`). A fresh capture is held in memory, and nothing is written before
+the user decides, so blurred content never reaches the library, the index or the text recognition. Drawings
+are SVG over the untouched picture and are drawn into it once, when saving. A blur keeps only a few averaged
+cells, each slightly off, and stores nothing else of the area. Quitting the app saves a fresh capture as it
+is.
+
+### Links and codes
+
+`core/facts.rs` finds links, e-mail addresses, phone numbers and QR codes. What a picture says is not trusted:
+the shell opens only `http(s)` addresses, plain e-mail addresses and phone numbers, and only on a click.
+
+## Rules, favorites, saved searches
+
+A rule is a search limited to names and recognised text. It runs inside the transaction that stores an
+image's text, so a new image is never seen unfiled. Collection names are excluded on purpose: a rule for
+"gaming" would otherwise match whatever is already in a collection called Gaming.
+
+Saved searches reference their collection or tag by id, so renaming one does not break them, and keep
+"last 30 days" relative. Backups contain all of this; restoring upgrades a temporary copy of the
+backup's database first, so backups from older versions keep working.
+
+## Interface
+
+- `src/actions.ts` is the single list of actions. The keyboard, the command palette, the help and the
+  shortcut settings are all generated from it. Only differences from the defaults are stored.
+- Letters in shortcuts follow the printed key, digits the physical one, so AZERTY and others work.
+- Quick Find is a second window with its own `Searcher`, so it cannot cancel a search in the main window.
+- Each window loads only its own part of the interface.
+
+## First use and feedback
+
+`Tour.tsx` runs once (`tourDone`) and can be started again under Help. It is a modal dialog, so nothing behind it can be
+pressed by accident; parts of the window are pointed at through a hole in its shade. Its third step takes a real screenshot.
+
+`Thanks.tsx` asks for a star and feedback after three days and ten screenshots, at most twice, and never again after an
+answer. It blocks nothing. Only fixed addresses of this project can be opened (`commands::open_project`); the problem form
+gets the versions of ScreenVault and Windows through its address, where the user sees them before sending.
+
+Settings are saved one after the other: two quick saves would otherwise start from the same state, and the second would
+undo the first.
+
+## Duplicates
+
+Identical files share a SHA-256. Similar images are within a few bits of each other in a 64-bit DCT
+hash, confirmed by a gradient hash and the aspect ratio. Instead of comparing all pairs, hashes are
+bucketed by 16-bit quarters: two hashes at most 7 bits apart must have a quarter at most 1 bit apart.
+
+## Benchmarks
+
+`cargo run --release -p screenvault-core --bin bench -- <records>`, synthetic text of 60 to 180 words
+per record, Intel i7-13650HX, 16 GB RAM. First page of 120 results, query planning never cached.
+
+| | 1k | 10k | 100k | 500k |
+| --- | --- | --- | --- | --- |
+| All queries, median | 0.3 ms | 1.1 ms | 3.6 ms | 2.3 ms |
+| All queries, 95th percentile | 1.8 ms | 2.0 ms | 9.7 ms | 40.7 ms |
+| Very common word, 95th percentile | 1.9 ms | 2.3 ms | 12.5 ms | 59.0 ms |
+| Open database and first page | 31 ms | 27 ms | 35 ms | 43 ms |
+| Indexing, records per second | 3,760 | 3,481 | 2,321 | 1,679 |
+| Database size | 3 MB | 28 MB | 262 MB | 1.3 GB |
+
+Measured before close matches were added. With them, at 100k: 12.0 ms for the 95th percentile of all
+queries, 3.7 ms for misspelt or incomplete ones, and about 1,550 records indexed per second.
+
+## Known limits
+
+- Protected video and HDR content may look wrong in captures, as with any tool that copies the desktop.
+- The WebView2 runtime opens an HTTPS connection to a Microsoft address a few seconds after start. It
+  comes from the runtime's own main process, and no command-line switch we tried prevents it. The page
+  itself cannot reach the network: the content security policy allows only local addresses, and name
+  resolution is blocked through `additionalBrowserArgs`. A firewall rule for `msedgewebview2.exe`
+  would stop the runtime's connection, but affects every app that uses WebView2.
+- Recognition covers the languages installed in Windows. Rows of a table may be read by column.
+- Exact matches start at the beginning of a word. Middles and typos are found as close matches, for terms
+  of four letters or more. Several words typed without any spaces are not taken apart.
+- macOS and Linux: the engine is portable, but OCR, video and everything in `src-tauri/src/snip` need
+  Windows.
+- Picture search understands English best. It knows what is typically in a picture, not names of private
+  people or places.
+- Scrolling needs a page that reacts to the mouse wheel. Content that moves by itself over most of the area,
+  or side areas that stay in place while the middle moves, may be joined badly; selecting only the moving
+  part helps. The result is at most 30,000 px long.
+- Recording games in exclusive full screen depends on the game. Protected video stays black.
+- If the app is ended by force while recording, that recording is lost.

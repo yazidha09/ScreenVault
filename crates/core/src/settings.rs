@@ -1,0 +1,214 @@
+use crate::db::Db;
+use crate::error::{invalid, Result};
+use rusqlite::OptionalExtension;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ImportMode {
+    /// Copy into the storage folder; originals are untouched.
+    Copy,
+    /// Leave files where they are and only index them.
+    Reference,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Theme {
+    Dark,
+    /// Pure black, for OLED screens.
+    Midnight,
+    Light,
+    /// Warm and low in contrast.
+    Paper,
+    System,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ThumbFit {
+    /// Crop to fill the card.
+    Fill,
+    /// Show the whole image.
+    Whole,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CaptureTool {
+    ScreenVault,
+    Windows,
+}
+
+/// What a capture is tagged with by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TagCaptures {
+    Program,
+    WindowTitle,
+    Off,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Settings {
+    pub storage_dir: PathBuf,
+    pub cache_dir: PathBuf,
+    pub capture_shortcut: String,
+    pub import_mode: ImportMode,
+    pub skip_exact_duplicates: bool,
+    pub watched_folders: Vec<PathBuf>,
+    pub ocr_enabled: bool,
+    /// BCP-47 tag; empty follows the Windows display languages.
+    pub ocr_language: String,
+    pub keep_in_tray: bool,
+    pub theme: Theme,
+    /// `#rrggbb`
+    pub accent: String,
+    /// Smallest card width in the grid.
+    pub thumb_size: u16,
+    pub thumb_fit: ThumbFit,
+    pub captions: bool,
+    /// Interface size in percent.
+    pub zoom: u16,
+    /// Page shown at startup: `all`, `recent` or `favorites`.
+    pub start_page: String,
+    /// Shortcuts inside the window that differ from the defaults, by action; empty turns one off.
+    pub shortcuts: BTreeMap<String, String>,
+    /// Global: opens Quick Find.
+    pub quick_shortcut: String,
+    /// Global: copies the text in a part of the screen.
+    pub text_shortcut: String,
+    pub capture_tool: CaptureTool,
+    pub tag_captures: TagCaptures,
+    /// The Windows tool always does this.
+    pub copy_image_after_capture: bool,
+    /// Confirm captures with a small picture in the corner of the screen.
+    pub capture_card: bool,
+    pub copy_text_after_capture: bool,
+    pub open_after_capture: bool,
+    /// The Print Screen key opens ScreenVault instead of the Windows tool.
+    pub print_screen: bool,
+    /// The user has been asked about that.
+    pub asked_print_screen: bool,
+    /// The welcome tour has been finished or skipped.
+    pub tour_done: bool,
+    /// When ScreenVault was first used, in unix ms; 0 until then.
+    pub used_since: i64,
+    /// When to ask for a star and feedback again (0: not asked yet), and how often that has happened.
+    pub star_next: i64,
+    pub star_asked: u32,
+    /// Draw on captures before they are saved.
+    pub edit_after_capture: bool,
+    /// Global shortcuts for the other ways to capture.
+    pub edit_shortcut: String,
+    pub scroll_shortcut: String,
+    /// Starts a recording, and ends it.
+    pub record_shortcut: String,
+    /// Pictures per second in videos.
+    pub record_fps: u32,
+    pub record_sound: bool,
+    pub record_pointer: bool,
+    /// Search by what pictures show, once its model has been downloaded.
+    pub picture_search: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            storage_dir: PathBuf::new(),
+            cache_dir: PathBuf::new(),
+            capture_shortcut: "Alt+Shift+S".into(),
+            import_mode: ImportMode::Copy,
+            skip_exact_duplicates: false,
+            watched_folders: Vec::new(),
+            ocr_enabled: true,
+            ocr_language: String::new(),
+            keep_in_tray: true,
+            theme: Theme::Dark,
+            accent: "#7c8cff".into(),
+            thumb_size: 208,
+            thumb_fit: ThumbFit::Fill,
+            captions: true,
+            zoom: 100,
+            start_page: "all".into(),
+            shortcuts: BTreeMap::new(),
+            quick_shortcut: "Alt+Shift+F".into(),
+            text_shortcut: "Alt+Shift+T".into(),
+            capture_tool: CaptureTool::ScreenVault,
+            tag_captures: TagCaptures::Program,
+            copy_image_after_capture: true,
+            capture_card: true,
+            copy_text_after_capture: false,
+            open_after_capture: false,
+            print_screen: false,
+            asked_print_screen: false,
+            tour_done: false,
+            used_since: 0,
+            star_next: 0,
+            star_asked: 0,
+            edit_after_capture: false,
+            edit_shortcut: "Alt+Shift+E".into(),
+            scroll_shortcut: "Alt+Shift+D".into(),
+            record_shortcut: "Alt+Shift+V".into(),
+            record_fps: 30,
+            record_sound: true,
+            record_pointer: true,
+            picture_search: true,
+        }
+    }
+}
+
+impl Settings {
+    pub fn load(db: &Db, data_dir: &Path) -> Result<Self> {
+        let json: Option<String> = db.read(|c| {
+            Ok(c.query_row("SELECT value FROM settings WHERE key = 'app'", [], |r| r.get(0)).optional()?)
+        })?;
+        // Unknown or damaged settings fall back to defaults rather than blocking startup.
+        let mut s: Settings = json.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
+        // Deliberately not the Pictures folder: it is often synced to a cloud service.
+        if s.storage_dir.as_os_str().is_empty() {
+            s.storage_dir = data_dir.join("Screenshots");
+        }
+        if s.cache_dir.as_os_str().is_empty() {
+            s.cache_dir = data_dir.join("Cache");
+        }
+        Ok(s)
+    }
+
+    pub fn save(&self, db: &Db) -> Result<()> {
+        for dir in [&self.storage_dir, &self.cache_dir] {
+            if !dir.is_absolute() {
+                return invalid(format!("“{}” is not a full folder path.", dir.display()));
+            }
+            // Prove the folder is usable before committing to it.
+            std::fs::create_dir_all(dir)?;
+            let probe = dir.join(".screenvault-write-test");
+            std::fs::write(&probe, b"")?;
+            std::fs::remove_file(&probe)?;
+        }
+        let json = serde_json::to_string(self).expect("settings always serialise");
+        db.write(|tx| {
+            tx.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('app', ?1)", [json])?;
+            Ok(())
+        })
+    }
+}
+
+/// Name of the cloud service that syncs `dir`, if it is recognisably inside one.
+pub fn cloud_provider(dir: &Path) -> Option<&'static str> {
+    for var in ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"] {
+        if std::env::var_os(var).is_some_and(|root| dir.starts_with(root)) {
+            return Some("OneDrive");
+        }
+    }
+    dir.components().find_map(|c| match c.as_os_str().to_str()? {
+        s if s.starts_with("OneDrive") => Some("OneDrive"),
+        s if s.starts_with("Dropbox") => Some("Dropbox"),
+        s if s.starts_with("iCloud") => Some("iCloud"),
+        "Google Drive" | "My Drive" => Some("Google Drive"),
+        _ => None,
+    })
+}
