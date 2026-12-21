@@ -25,6 +25,7 @@ import { Lightbox, Preview } from "./components/Preview";
 import { reportJob, Settings, SIZES, type Tab, THEMES } from "./components/Settings";
 import { createLabel, Sidebar, type View } from "./components/Sidebar";
 import { Thanks } from "./components/Thanks";
+import { Update } from "./components/Update";
 import { type Filters, NO_FILTERS, pickAndImport, Toolbar, upToDate } from "./components/Toolbar";
 import { Tour } from "./components/Tour";
 import { daysBefore, number, plural, startOfDay } from "./format";
@@ -189,6 +190,8 @@ export function App() {
     offered.current = true;
     if (!hook.view.settings.tourDone) setTouring(true);
   }, [hook]);
+  /** A newer version is being offered, which comes before asking for a star. */
+  const [offering, setOffering] = useState(false);
   const startTour = useCallback(() => {
     go({ page: "all" });
     setTouring(true);
@@ -710,7 +713,8 @@ export function App() {
         />
       )}
       {touring && <Tour hook={hook} onClose={() => setTouring(false)} />}
-      <Thanks hook={hook} quiet={touring || overlay !== null || zoomed !== null} />
+      <Update quiet={touring} onOpen={setOffering} />
+      <Thanks hook={hook} quiet={touring || offering || overlay !== null || zoomed !== null} />
       {dropping && (
         <div className="dropzone">
           <div>

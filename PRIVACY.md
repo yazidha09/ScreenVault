@@ -3,7 +3,7 @@
 **Your screenshots stay on your computer.** ScreenVault has no account, no server, no tracking and no ads. I, the maker,
 cannot see your pictures, what you search for, or that you use ScreenVault at all.
 
-*Applies to ScreenVault 0.8.1. Last changed on 20 December 2026.*
+*Applies to ScreenVault 0.8.2. Last changed on 20 December 2026.*
 
 ## What is kept, and where
 
@@ -26,15 +26,21 @@ you choose such a folder.
 
 ## When ScreenVault goes online
 
-Only when you press a button for it:
+Your pictures, their text and your searches are never sent anywhere. ScreenVault itself connects to the internet only for
+these things:
 
-- **Download for picture search:** gets 208 MB from huggingface.co, once. Like every website, it sees your internet
-  address. Nothing about you or your pictures is sent.
+- **Looking for updates:** when the window opens, at most once a day, ScreenVault asks GitHub whether there is a newer
+  version. GitHub sees your internet address, as every website does, and counts that its small `latest.json` file was
+  downloaded. I can see only that total number. No name, number or anything else that identifies you or your computer is
+  sent. If there is a new version, ScreenVault asks you first, and installs it only if it carries my signature. You can
+  switch this off under Settings, Help and privacy, and still look by hand with "Check now".
+- **Download for picture search:** gets 208 MB from huggingface.co, once, when you press the button. Like every website, it
+  sees your internet address.
 - **Opening a link, e-mail address or phone number** found in a picture: opens your browser, e-mail or phone program.
 - **“Star on GitHub”, “Report a problem”, “Suggest something” and the privacy page:** open GitHub in your browser. For a
   problem report, the versions of ScreenVault and Windows are filled in. You see them and decide whether to send them.
 
-ScreenVault does not look for updates by itself.
+Without internet, everything else works as usual.
 
 ## What it does not do
 
@@ -42,12 +48,25 @@ ScreenVault does not look for updates by itself.
   snipping tool through ScreenVault.
 - It never uses the microphone or camera. Screen recordings contain the sound your computer plays; this can be turned off.
 - It does not take screenshots by itself.
+- It sends no reports about how you use it, and none when it crashes.
 
 ## What I do not control
 
-Windows draws ScreenVault's window with **Microsoft WebView2**, which is part of Windows. It may contact Microsoft on its
-own, for example to check for its own updates. I have switched off what can be switched off. Your screenshots are not part
-of it. Microsoft explains it in the [WebView2 documentation](https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy).
+Windows draws ScreenVault's window with **Microsoft WebView2**, the engine of the Edge browser, which is part of Windows.
+
+- While the window is open, you see it in the Task Manager as "WebView2 Manager", with helpers such as "WebView2 GPU
+  Process" and "WebView2 Utility: Network Service". Every program that uses WebView2 has them. The "Network Service" also
+  loads ScreenVault's own pages from your computer; its name does not mean that anything is sent.
+- When the window opens, WebView2 itself connects to Microsoft, for its own purposes. ScreenVault does not tell it to,
+  and nothing of yours is part of it. No setting that I know of prevents it.
+- ScreenVault's pages cannot reach the internet: they are only allowed to load from your own computer, and every
+  internet address is blocked for them.
+- About a minute after you close the window, all these WebView2 processes end. ScreenVault then keeps running in the tray
+  with a few megabytes of memory and without WebView2.
+
+Microsoft explains what WebView2 sends in the [WebView2 documentation](https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy).
+If you want to stop that completely, a firewall rule for `msedgewebview2.exe` does it, but it affects every program that
+uses WebView2.
 
 ## Removing everything
 

@@ -6,7 +6,7 @@
 
 **Take screenshots, keep them in one place, and find them again by what is in them.**
 
-Free, private, for Windows. No account, nothing is uploaded.
+Fast, free and private, for Windows. No account, nothing is uploaded.
 
 ### [⬇ Download for Windows](https://github.com/yazidha09/ScreenVault/releases/latest)
 
@@ -20,6 +20,7 @@ Free, private, for Windows. No account, nothing is uploaded.
 
 | | |
 |---|---|
+| **Fast and smooth** | The capture screen opens in about 0.04 seconds; the Windows snipping tool took 0.5 on the same laptop. Searching 100,000 screenshots by their text takes about 0.01 seconds. |
 | **Finds screenshots by their text** | Type a word you remember, such as a name, a price or an error message. Typing mistakes are fine. |
 | **Finds pictures by what they show** | Search for `red car` or `forest at night`, even if there is no text in the picture. Optional, see below. |
 | **Takes screenshots quickly** | Press one key, drag over what you want, let go. It can take over your Print Screen key. |
@@ -58,7 +59,7 @@ Free, private, for Windows. No account, nothing is uploaded.
 > **Why does Windows warn me?** Windows shows this for every new program whose maker has not paid for a signing
 > certificate. It does not mean that something bad was found. Only continue if you downloaded the file from
 > **github.com/yazidha09/ScreenVault**. To be completely sure, compare its fingerprint with the one on the download
-> page. In PowerShell: `Get-FileHash "$HOME\Downloads\ScreenVault_0.8.1_x64-setup.exe"`
+> page. In PowerShell: `Get-FileHash "$HOME\Downloads\ScreenVault_0.8.2_x64-setup.exe"`
 
 This is an early version. It works well on the computers it has been tested on, but you may find problems others have
 not. Please [tell me about them](https://github.com/yazidha09/ScreenVault/issues/new?template=bug_report.yml).
@@ -102,7 +103,13 @@ and choose **Quit** to stop it.
 **Print Screen still opens the Windows tool.** Turn on **Settings → General → Use Print Screen**. ScreenVault has to be
 running.
 
-**How do I update?** Quit ScreenVault, then download and run the newest setup file. Your screenshots and settings stay.
+**How do I update?** From 0.8.2 on, ScreenVault tells you when there is a new version and installs it if you say yes.
+Older versions: quit ScreenVault, then download and run the newest setup file. Your screenshots and settings stay.
+
+**Does it go online?** Your pictures and searches never leave your computer. ScreenVault only looks for updates on
+GitHub (can be switched off), and goes online when you press a button for it. In the Task Manager you will also see
+"WebView2" processes while the window is open: that is the part of Windows that draws the window. The
+[privacy page](PRIVACY.md) explains all of it.
 
 **How do I remove it?** Windows Settings → Apps → ScreenVault → Uninstall. Your screenshots stay in their folder. Delete
 the folder yourself if you no longer want them.

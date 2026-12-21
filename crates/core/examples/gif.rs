@@ -1,37 +1,30 @@
-//! Measures writing GIFs of pictures full of movement: `cargo run --release --example gif [width height]`
+//! Measures GIFs of raw pictures:
+//! `cargo run --release --example gif -- <file.rgb> <width> <height> <pictures a second> <out.gif> [megabytes]`
+//! The file holds one picture after the other, three bytes per pixel, as `ffmpeg -pix_fmt rgb24` writes them.
 
 use screenvault_core::animation::GifWriter;
 use std::time::Instant;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let size: Vec<usize> = std::env::args().skip(1).filter_map(|a| a.parse().ok()).collect();
-    let (w, h) = if let [w, h] = size[..] { (w, h) } else { (1280, 720) };
-    let path = std::env::temp_dir().join("screenvault-bench.gif");
-    for (name, noise) in [("smooth", 0u32), ("noisy", 0x0f0f0f)] {
-        let mut random = 1u32;
-        let mut picture = |n: usize| -> Vec<u32> {
-            (0..w * h)
-                .map(|i| {
-                    let (x, y) = ((i % w + n * 20) as u32, (i / w + n * 7) as u32);
-                    random ^= random << 13;
-                    random ^= random >> 17;
-                    random ^= random << 5;
-                    let (r, g, b) = ((x * x / 2800 + y * y / 3600) & 255, (x / 3 + y / 5) & 255, ((x ^ y) & 255) / 2 + 60);
-                    let c = r << 16 | g << 8 | b;
-                    c.wrapping_add(random & noise) & 0xff_ffff
-                })
-                .collect()
-        };
-        let pictures: Vec<_> = (0..20).map(&mut picture).collect();
-        let mut gif = GifWriter::create(&path, w as u16, h as u16)?;
-        let t = Instant::now();
-        for (n, p) in pictures.iter().enumerate() {
-            gif.add(p, n as u64 * 66)?;
-        }
-        gif.finish(pictures.len() as u64 * 66)?;
-        let ms = t.elapsed().as_secs_f32() * 1000.0 / pictures.len() as f32;
-        println!("{name}: {ms:.0} ms per picture ({:.1} a second), {:.1} MB for {} pictures", 1000.0 / ms, std::fs::metadata(&path)?.len() as f32 / 1e6, pictures.len());
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let (w, h, fps): (usize, usize, u64) = (args[1].parse()?, args[2].parse()?, args[3].parse()?);
+    let raw = std::fs::read(&args[0])?;
+    let pictures: Vec<Vec<u32>> = raw
+        .chunks_exact(w * h * 3)
+        .map(|p| p.as_chunks::<3>().0.iter().map(|c| (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32).collect())
+        .collect();
+    let t = Instant::now();
+    let mut gif = GifWriter::create(args[4].as_ref(), w as u16, h as u16)?;
+    for (n, p) in pictures.iter().enumerate() {
+        gif.add(p, n as u64 * 1000 / fps)?;
     }
-    std::fs::remove_file(path)?;
+    gif.finish(pictures.len() as u64 * 1000 / fps)?;
+    let ms = t.elapsed().as_secs_f32() * 1000.0 / pictures.len() as f32;
+    println!("{:.2} MB, {ms:.0} ms per picture", std::fs::metadata(&args[4])?.len() as f32 / 1e6);
+    if let Some(most) = args.get(5) {
+        let t = Instant::now();
+        screenvault_core::animation::fit(args[4].as_ref(), (most.parse::<f32>()? * 1e6) as u64, &|_| true)?;
+        println!("  made to fit {most} MB: {:.2} MB in {:.1} s", std::fs::metadata(&args[4])?.len() as f32 / 1e6, t.elapsed().as_secs_f32());
+    }
     Ok(())
 }

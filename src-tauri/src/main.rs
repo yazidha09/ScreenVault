@@ -6,6 +6,7 @@ mod commands;
 mod editor;
 mod media;
 mod print_screen;
+mod update;
 mod program;
 mod quick;
 mod record;
@@ -55,12 +56,15 @@ pub struct Vault {
     pub session_ended: Mutex<Option<Instant>>,
     /// Captures and recordings on their way into the library.
     pub saving: AtomicUsize,
+    /// Only what must not be lost is still done.
+    pub quitting: AtomicBool,
     /// The picture in the editor.
     pub draft: Mutex<Option<editor::Draft>>,
     pub pictures: Arc<Pictures>,
     /// The picture model is being downloaded; clearing this stops it.
     pub downloading: AtomicBool,
     pub windows: window::Windows,
+    pub updates: update::Updates,
 }
 
 impl Vault {
@@ -126,10 +130,12 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         session: Mutex::default(),
         session_ended: Mutex::default(),
         saving: AtomicUsize::new(0),
+        quitting: AtomicBool::new(false),
         draft: Mutex::default(),
         pictures,
         downloading: AtomicBool::new(false),
         windows: window::Windows::default(),
+        updates: update::Updates::default(),
     });
     apply_shortcuts(app, &settings);
     apply_watched_folders(app, &settings.watched_folders);
@@ -273,6 +279,7 @@ fn quit(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         let asked = Instant::now();
+        app.state::<Vault>().quitting.store(true, Ordering::Release);
         capture::finish_session(&app);
         let _ = editor::close(&app, true);
         while app.state::<Vault>().saving.load(Ordering::Acquire) > 0 && asked.elapsed() < Duration::from_secs(60) {
@@ -319,6 +326,7 @@ fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app)))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![HIDDEN])))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .register_asynchronous_uri_scheme_protocol("sv", |ctx, request, responder| {
@@ -402,6 +410,9 @@ fn main() {
             commands::rule_create,
             commands::rule_delete,
             commands::set_launch_at_login,
+            commands::update_check,
+            commands::update_answer,
+            commands::update_install,
             commands::paste_image,
             commands::copy_image,
             commands::copy_text,

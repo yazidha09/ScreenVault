@@ -684,11 +684,11 @@ fn qr_codes_are_read_searched_and_offered() {
 
 #[test]
 fn recordings_join_the_library() {
-    use screenvault_core::{animation::GifWriter, pipeline::CapturedFrom, video::VideoWriter};
+    use screenvault_core::{animation::GifWriter, pipeline::CapturedFrom, settings::VideoQuality, video::VideoWriter};
     let app = App::new(|_| {});
     let frame = |n: u32| -> Vec<u32> { (0..320 * 180).map(|i| if i % 320 / 40 == n { 0xff4400 } else { 0x204060 }).collect() };
     let (mp4, gif) = (app.path("a.mp4"), app.path("a.gif"));
-    let mut video = VideoWriter::create(&mp4, 320, 180, 30, true).unwrap();
+    let mut video = VideoWriter::create(&mp4, 320, 180, 30, VideoQuality::High, true).unwrap();
     let mut animation = GifWriter::create(&gif, 320, 180).unwrap();
     for n in 0..8 {
         video.add(&frame(n), n as u64 * 100).unwrap();

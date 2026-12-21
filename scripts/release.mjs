@@ -1,0 +1,82 @@
+// Puts together what a GitHub release needs, after `npm run tauri build` with the signing key set:
+// the installer, `latest.json` for the updater in ScreenVault, and the release notes with the fingerprint.
+//
+//   node scripts/release.mjs [--bundle <folder with the installer>] [--out <folder>] [--base <download address>]
+//
+// The notes for the updater are the CHANGELOG entry of this version. Nothing is uploaded.
+
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const root = path.resolve(import.meta.dirname, "..");
+const arg = (name, fallback) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i > 0 ? process.argv[i + 1] : fallback;
+};
+const config = JSON.parse(fs.readFileSync(path.join(root, "src-tauri", "tauri.conf.json"), "utf8"));
+const version = arg("version", config.version);
+const product = config.productName;
+const repository = config.bundle.homepage;
+
+// Where Cargo builds: `.cargo/config.toml` may move it out of the project.
+const local = path.join(root, ".cargo", "config.toml");
+const moved = fs.existsSync(local) && fs.readFileSync(local, "utf8").match(/target-dir\s*=\s*"([^"]+)"/);
+const target = moved ? moved[1] : path.join(root, "target");
+const bundle = arg("bundle", path.join(target, "release", "bundle", "nsis"));
+const setup = `${product}_${version}_x64-setup.exe`;
+const signature = path.join(bundle, `${setup}.sig`);
+if (!fs.existsSync(signature)) {
+  console.error(`${signature} is missing. Build with TAURI_SIGNING_PRIVATE_KEY set.`);
+  process.exit(1);
+}
+
+const changelog = fs.readFileSync(path.join(root, "CHANGELOG.md"), "utf8").replace(/\r\n/g, "\n");
+const entry = changelog.split(/^## /m).find((part) => part.startsWith(`${version}\n`));
+if (!entry) {
+  console.error(`CHANGELOG.md has no entry for ${version}.`);
+  process.exit(1);
+}
+// Plain text: ScreenVault shows it as it is. Lines that were wrapped are joined.
+const notes = entry
+  .slice(version.length + 1)
+  .trim()
+  .replace(/\n {2}/g, " ")
+  .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+  .replace(/[*`]/g, "");
+
+const out = arg("out", path.join(os.homedir(), "Downloads", `${product} ${version}`));
+fs.mkdirSync(out, { recursive: true });
+fs.copyFileSync(path.join(bundle, setup), path.join(out, setup));
+const hash = createHash("sha256").update(fs.readFileSync(path.join(out, setup))).digest("hex").toUpperCase();
+
+const base = arg("base", `${repository}/releases/download/v${version}`);
+const latest = {
+  version,
+  notes,
+  pub_date: new Date().toISOString(),
+  platforms: { "windows-x86_64": { signature: fs.readFileSync(signature, "utf8").trim(), url: `${base}/${setup}` } },
+};
+fs.writeFileSync(path.join(out, "latest.json"), `${JSON.stringify(latest, null, 2)}\n`);
+
+const releaseNotes = `${notes}
+
+### How to install or update
+
+1. Download **${setup}** below. If you have ScreenVault 0.8.2 or newer, it offers the update by itself.
+2. Open it. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. [Why this appears](${repository}#before-you-install)
+3. Follow the steps. Your screenshots and settings stay.
+
+For Windows 11, or Windows 10 version 2004 and newer (64-bit).
+
+If something does not work, please [tell me](${repository}/issues/new?template=bug_report.yml).
+
+<details><summary>Fingerprint of the file (SHA-256)</summary>
+
+\`${hash}\`
+
+</details>
+`;
+fs.writeFileSync(path.join(out, "release-notes.txt"), releaseNotes);
+console.log(`Ready in ${out}:\n  ${setup}\n  latest.json\n  release-notes.txt\nSHA-256 ${hash}`);

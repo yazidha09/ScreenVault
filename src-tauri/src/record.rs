@@ -3,6 +3,7 @@
 use crate::snip::screen::{Pointer, Screen};
 use crate::snip::{sound, Canvas, HudButton, Rect};
 use screenvault_core::animation::GifWriter;
+use screenvault_core::settings::VideoQuality;
 use screenvault_core::video::VideoWriter;
 use screenvault_core::{Error, Result};
 use std::path::Path;
@@ -25,6 +26,7 @@ pub struct Options {
     pub area: Rect,
     pub gif: bool,
     pub fps: u32,
+    pub quality: VideoQuality,
     pub sound: bool,
     pub pointer: bool,
 }
@@ -94,7 +96,7 @@ pub fn record(options: &Options, file: &Path, buttons: &Receiver<HudButton>, tic
 
     let (parts, inbox) = sync_channel::<Part>(6);
     let (recycle, spare) = sync_channel::<Vec<u32>>(6);
-    let format = Format { size: (w as u32, h as u32), fps, gif: options.gif, sound: with_sound };
+    let format = Format { size: (w as u32, h as u32), fps, quality: options.quality, gif: options.gif, sound: with_sound };
     let path = file.to_owned();
     let encoder = std::thread::Builder::new().name("sv-encode".into()).spawn(move || encode(&path, format, inbox, recycle))?;
 
@@ -178,6 +180,7 @@ pub fn record(options: &Options, file: &Path, buttons: &Receiver<HudButton>, tic
 struct Format {
     size: (u32, u32),
     fps: u32,
+    quality: VideoQuality,
     gif: bool,
     sound: bool,
 }
@@ -197,7 +200,7 @@ fn encode(path: &Path, f: Format, inbox: Receiver<Part>, recycle: SyncSender<Vec
         }
         return out.finish(end + frame);
     }
-    let mut out = VideoWriter::create(path, f.size.0, f.size.1, f.fps, f.sound)?;
+    let mut out = VideoWriter::create(path, f.size.0, f.size.1, f.fps, f.quality, f.sound)?;
     for part in inbox {
         match part {
             Part::Picture(pixels, time) => {

@@ -51,6 +51,15 @@ pub enum TagCaptures {
     Off,
 }
 
+/// How much space videos may take.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum VideoQuality {
+    Small,
+    Normal,
+    High,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
@@ -109,10 +118,19 @@ pub struct Settings {
     pub record_shortcut: String,
     /// Pictures per second in videos.
     pub record_fps: u32,
+    pub video_quality: VideoQuality,
+    /// Largest size of a GIF in MB. Longer or busier ones are made coarser to fit.
+    pub gif_size: u32,
     pub record_sound: bool,
     pub record_pointer: bool,
     /// Search by what pictures show, once its model has been downloaded.
     pub picture_search: bool,
+    /// Look for a newer version when the window opens.
+    pub check_updates: bool,
+    /// When that last happened, in unix ms.
+    pub update_checked: i64,
+    /// A version the user does not want.
+    pub update_skipped: String,
 }
 
 impl Default for Settings {
@@ -154,9 +172,14 @@ impl Default for Settings {
             scroll_shortcut: "Alt+Shift+D".into(),
             record_shortcut: "Alt+Shift+V".into(),
             record_fps: 30,
+            video_quality: VideoQuality::Normal,
+            gif_size: 10,
             record_sound: true,
             record_pointer: true,
             picture_search: true,
+            check_updates: true,
+            update_checked: 0,
+            update_skipped: String::new(),
         }
     }
 }

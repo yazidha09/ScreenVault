@@ -3,7 +3,7 @@
 
 use crate::snip::{Mode, Shot};
 use crate::{apply_shortcuts, apply_theme, apply_watched_folders, editor, global_shortcuts, quick, window};
-use crate::{capture as cap, Vault};
+use crate::{capture as cap, update, Vault};
 use screenvault_core::organize::{self, Kind, Label};
 use screenvault_core::pipeline::{Origin, Progress};
 use screenvault_core::search::{Cursor, Page, Query};
@@ -418,9 +418,12 @@ pub async fn get_settings(app: AppHandle) -> Result<SettingsView> {
 }
 
 #[tauri::command]
-pub async fn update_settings(app: AppHandle, settings: Settings) -> Result<SettingsView> {
+pub async fn update_settings(app: AppHandle, mut settings: Settings) -> Result<SettingsView> {
     run(app, move |app, v| {
         let old = v.pipeline.settings();
+        // Written only here, by `update`; the interface may hold an older copy.
+        settings.update_checked = old.update_checked;
+        settings.update_skipped = old.update_skipped.clone();
         let global = |s: &Settings| global_shortcuts(s).map(|g| g.0.to_owned());
         let (new_keys, old_keys) = (global(&settings), global(&old));
         if new_keys != old_keys {
@@ -443,6 +446,21 @@ pub async fn update_settings(app: AppHandle, settings: Settings) -> Result<Setti
         Ok(view)
     })
     .await
+}
+
+#[tauri::command]
+pub async fn update_check(app: AppHandle, asked: bool) -> Result<Option<update::Found>> {
+    update::check(&app, asked).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn update_answer(app: AppHandle, skip: bool) -> Result<()> {
+    update::answer(&app, skip).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn update_install(app: AppHandle) -> Result<()> {
+    update::install(&app).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]

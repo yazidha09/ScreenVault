@@ -101,6 +101,8 @@ enum Work {
     HudText(String),
     /// The end has been asked for; the panel only waits for the file.
     HudSaving,
+    /// How far the saving is.
+    HudProgress(String),
     HideHud,
 }
 
@@ -171,6 +173,10 @@ impl Snipper {
 
     pub fn show_saving(&self) {
         self.send(Work::HudSaving);
+    }
+
+    pub fn show_progress(&self, text: String) {
+        self.send(Work::HudProgress(text));
     }
 
     pub fn hide_hud(&self) {
@@ -299,7 +305,8 @@ impl State {
                         self.repaint_panel();
                     }
                 }
-                Work::HudSaving => self.hud_saving(),
+                Work::HudSaving => self.hud_saving(None),
+                Work::HudProgress(text) => self.hud_saving(Some(text)),
                 Work::HideHud => self.hide_hud(),
                 Work::Pick { mode, accent, reply } => {
                     self.hide_card(); // it must not appear in the picture
@@ -332,9 +339,9 @@ impl State {
     }
 
     /// Answers at once, however long the rest takes: the border goes, and there is nothing to press.
-    fn hud_saving(&mut self) {
+    fn hud_saving(&mut self, progress: Option<String>) {
         let Some((view, _)) = &mut self.hud else { return };
-        view.set_saving();
+        view.set_saving(progress);
         // SAFETY: our own window.
         let _ = unsafe { ShowWindow(self.border, SW_HIDE) };
         self.repaint_panel();
@@ -751,7 +758,7 @@ extern "system" fn panel_proc(window: HWND, msg: u32, w: WPARAM, l: LPARAM) -> L
                 let Some((button, clicks)) = pressed else { return };
                 let _ = clicks.send(button);
                 match button {
-                    HudButton::Done => s.hud_saving(),
+                    HudButton::Done => s.hud_saving(None),
                     HudButton::Cancel => s.hide_hud(),
                 }
             });

@@ -9,3 +9,5 @@ src-tauri/gen/
 .env*
 Thumbs.db
 .DS_Store
+*.key
+*.key.pub

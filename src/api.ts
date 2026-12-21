@@ -176,9 +176,22 @@ export interface Settings {
   scrollShortcut: string;
   recordShortcut: string;
   recordFps: number;
+  videoQuality: "small" | "normal" | "high";
+  /** Largest size of a GIF in MB. */
+  gifSize: number;
   recordSound: boolean;
   recordPointer: boolean;
   pictureSearch: boolean;
+  checkUpdates: boolean;
+  /** Written by the engine only. */
+  updateChecked: number;
+  updateSkipped: string;
+}
+export interface UpdateFound {
+  version: string;
+  current: string;
+  /** Plain text from the release. */
+  notes: string;
 }
 export type CaptureMode = "image" | "edit" | "text" | "scroll" | "video" | "gif";
 export interface DraftInfo {
@@ -288,6 +301,10 @@ export const api = {
   picturesWarm: () => invoke<void>("pictures_warm"),
 
   openProject: (page: ProjectPage) => invoke<void>("open_project", { page }),
+  /** `asked`: the user wants to know now, and to hear about problems. */
+  updateCheck: (asked: boolean) => invoke<UpdateFound | null>("update_check", { asked }),
+  updateAnswer: (skip: boolean) => invoke<void>("update_answer", { skip }),
+  updateInstall: () => invoke<void>("update_install"),
 
   settings: () => invoke<SettingsView>("get_settings"),
   saveSettings: (settings: Settings) => invoke<SettingsView>("update_settings", { settings }),

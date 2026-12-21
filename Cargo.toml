@@ -3,7 +3,7 @@ members = ["crates/core", "src-tauri"]
 resolver = "2"
 
 [workspace.package]
-version = "0.8.1"
+version = "0.8.2"
 repository = "https://github.com/yazidha09/ScreenVault"
 license = "MIT"
 authors = ["yazidha09"]

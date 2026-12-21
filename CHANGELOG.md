@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.2
+
+- GIFs are much smaller. One that gets larger than 10 MB is made again to fit, right after you stop. Choose 10, 25
+  or 50 MB under Settings, General. If you quit meanwhile, the recording is kept as it was.
+- Videos have a size setting: small files, normal or best quality. Normal takes a third less space than before.
+- Updates: when its window opens, ScreenVault looks on GitHub for a newer version, at most once a day, and asks
+  whether to install it. Every update is signed and checked before it is installed. Can be switched off under
+  Settings, Help and privacy.
+
 ## 0.8.1
 
 The first public version.

@@ -199,9 +199,19 @@ behind it, and its stop button is only an image. For the same reason capture sho
 afterwards. `Busy`, `Saving` and the guard in `capture::session` are released however the work ends, so
 neither the panel nor the lock can stay behind, and quitting waits for what is being saved.
 
-GIFs are limited to 12 pictures a second, 960 px, and about 1 MB a second on average. Above that, pictures
-are left out, never the last one. Changes nobody can see (5 of 255 levels) are not written. A minute of
-noise, the worst case, takes 65 MB instead of 420 MB.
+GIFs are limited to 12 pictures a second and 960 px. Each picture has its own colours and stores only what changed;
+small differences in colour are accepted where that makes the data shorter (lossy LZW, `animation::compress`). While
+recording, speed comes first: up to 12 MB plus 2.5 MB a second, above which pictures are left out, never the last one.
+
+If the result is larger than the `gif_size` setting, `animation::fit` makes it again. It tries its steps (size, pictures a
+second, loss) on five short pieces from all over the recording and takes the first that should fit, then draws
+parts of 12 pictures on several threads. A budget for each part keeps to the limit if the guess was wrong. The new
+file replaces the old one only when it is complete, and quitting stops the work and keeps the recording as it was.
+Measured with game footage at 960 x 540: 4 seconds went from 16.5 to 6.2 MB in 3 seconds, one minute from 142 to
+5.8 MB (346 x 194) in 15 seconds, for a limit of 8 MB.
+
+Videos get 0.05, 0.1 or 0.2 bits per pixel, by the `video_quality` setting: at most 3, 6 or 12 Mbit/s for 1080p at
+30 pictures a second.
 
 A window must never send itself messages without end: painting and clicks come last in its queue and would never
 get their turn. The panel once asked to be told when the mouse leaves *while* being told so. It was dead from the
@@ -253,6 +263,39 @@ gets the versions of ScreenVault and Windows through its address, where the user
 
 Settings are saved one after the other: two quick saves would otherwise start from the same state, and the second would
 undo the first.
+
+## Updates
+
+`update.rs` uses the Tauri updater. When the main window opens, the interface asks for an update after 2.5 s; the engine
+looks at most once a day (and once per start), only if `check_updates` is on. It fetches `latest.json` of the newest
+GitHub release (the address is in `tauri.conf.json`), over HTTPS only. Nothing else is sent.
+
+A new version is installed only if the user says so, and only if the installer's minisign signature matches the public
+key built into ScreenVault. `requireSignedVersion` also makes the signature name the announced version, so an old,
+genuinely signed installer cannot be passed off as a new one; and an older or equal version is never offered. Notes from
+the release are shown as plain text. Updating is refused while something is recorded or saved; a picture in the editor
+is kept, as when quitting. The Print Screen key is given back just before the installer starts, and taken again by the
+new version.
+
+The private key never goes into the project or git. Releases are built with `TAURI_SIGNING_PRIVATE_KEY` pointing to it,
+then `node scripts/release.mjs` writes the installer, `latest.json` and the release notes into
+`Downloads/ScreenVault <version>`. All three go into the GitHub release. If the key is lost, installed copies can no
+longer be updated by themselves: keep a copy of it offline.
+
+## Security
+
+What the interface can do is limited to ScreenVault's own commands (`capabilities/main.json`: no file system, shell or
+HTTP access for the page). Its content security policy allows only local addresses, and name resolution is blocked for
+the web view, so a page that went wrong still could not send anything.
+
+- Files reach the interface only by library id (`media.rs`), never by path.
+- Links, e-mail addresses and phone numbers found in pictures are checked again before they are opened: only `http`,
+  `https`, `mailto:` and `tel:`. GitHub pages are fixed addresses.
+- The picture search model comes from a fixed revision on huggingface.co and is checked against SHA-256 sums before use.
+  Its runtime DLL is loaded by full path, with dependencies only from its own folder and System32.
+- No keyboard hooks: shortcuts are registered with Windows, and the clipboard is read only on request.
+- `npm audit` and `cargo audit`: no known vulnerabilities (20 December 2026). `cargo audit` names four crates as no
+  longer maintained: `chrono`, and three that are only used on Linux.
 
 ## Duplicates
 

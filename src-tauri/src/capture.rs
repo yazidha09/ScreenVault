@@ -4,7 +4,7 @@ use crate::snip::{self, Card, Hud, HudButton, Mode, Picked, Rect, Shot, Source};
 use crate::{editor, record, scroll, show_window, window, windows_tool, Vault};
 use screenvault_core::pipeline::{CaptureTag, CapturedFrom};
 use screenvault_core::settings::{CaptureTool, Settings, TagCaptures};
-use screenvault_core::{imaging, library, ocr, Error, Result};
+use screenvault_core::{animation, imaging, library, ocr, Error, Result};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
@@ -286,18 +286,30 @@ fn record_area(
         area,
         gif,
         fps: settings.record_fps,
+        quality: settings.video_quality,
         sound: settings.record_sound,
         pointer: settings.record_pointer,
     };
     let clock = |s: u64| format!("{}:{:02}", s / 60, s % 60);
     let limit = if gif { record::GIF_LIMIT } else { record::VIDEO_LIMIT }.as_secs();
     let recorded = session(app, area, "Recording".into(), "Stop and save", busy, |buttons, snipper| {
-        record::record(&options, &file, buttons, &|seconds| {
+        let length = record::record(&options, &file, buttons, &|seconds| {
             // The limit is mentioned once it matters.
             let left = limit.saturating_sub(seconds);
             let rest = if gif || left <= 60 { format!(" of {}", clock(limit)) } else { String::new() };
             snipper.set_hud_text(format!("Recording {}{rest}", clock(seconds)));
-        })
+        })?;
+        if gif && length.is_some() {
+            let shrink = |percent| {
+                snipper.show_progress(format!("Making it smaller: {percent}%"));
+                !vault.quitting.load(Ordering::Acquire)
+            };
+            // The recording is complete as it is, only larger.
+            if let Err(e) = animation::fit(&file, settings.gif_size as u64 * 1_000_000, &shrink) {
+                eprintln!("the GIF stays large: {e}");
+            }
+        }
+        Ok(length)
     });
     let length = match recorded {
         Ok(Some(length)) => length,

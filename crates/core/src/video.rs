@@ -11,6 +11,7 @@ pub use platform::{first_picture, VideoWriter};
 mod platform {
     use super::*;
     use crate::error::{invalid, Error, Result};
+    use crate::settings::VideoQuality;
     use image::DynamicImage;
     use std::path::Path;
     use std::sync::OnceLock;
@@ -62,20 +63,38 @@ mod platform {
         finished: bool,
     }
 
+    /// Bits a second. 1080p at 30 pictures a second gets about 3, 6 or 12 Mbit/s.
+    fn bit_rate(w: u32, h: u32, fps: u32, quality: VideoQuality) -> u32 {
+        let hundredths = match quality {
+            VideoQuality::Small => 5,
+            VideoQuality::Normal => 10,
+            VideoQuality::High => 20,
+        };
+        (w as u64 * h as u64 * fps as u64 * hundredths / 100).clamp(100_000 * hundredths, 40_000_000) as u32
+    }
+
     impl VideoWriter {
         /// `width` and `height` must be even.
-        pub fn create(path: &Path, width: u32, height: u32, fps: u32, with_sound: bool) -> Result<Self> {
+        pub fn create(path: &Path, width: u32, height: u32, fps: u32, quality: VideoQuality, with_sound: bool) -> Result<Self> {
             if width < 2 || height < 2 || width % 2 + height % 2 > 0 {
                 return invalid("This area is too small to record.");
             }
             start()?;
             // Encoders differ in the sizes they accept. Without the graphics card everything works.
-            Self::open(path, width, height, fps, with_sound, true)
-                .or_else(|_| Self::open(path, width, height, fps, with_sound, false))
+            let rate = bit_rate(width, height, fps, quality);
+            Self::open(path, (width, height), fps, rate, with_sound, true)
+                .or_else(|_| Self::open(path, (width, height), fps, rate, with_sound, false))
                 .map_err(failed)
         }
 
-        fn open(path: &Path, w: u32, h: u32, fps: u32, with_sound: bool, hardware: bool) -> windows::core::Result<Self> {
+        fn open(
+            path: &Path,
+            (w, h): (u32, u32),
+            fps: u32,
+            rate: u32,
+            with_sound: bool,
+            hardware: bool,
+        ) -> windows::core::Result<Self> {
             // SAFETY: COM calls on objects created here, with attributes of the documented types.
             unsafe {
                 let mut options = None;
@@ -99,9 +118,7 @@ mod platform {
                 };
                 let out = media_type(&MFMediaType_Video, &MFVideoFormat_H264)?;
                 describe(&out)?;
-                // Enough for sharp text: 1080p at 30 pictures a second gets about 9 Mbit/s.
-                let rate = (w as u64 * h as u64 * fps as u64 * 15 / 100).clamp(1_500_000, 30_000_000);
-                out.SetUINT32(&MF_MT_AVG_BITRATE, rate as u32)?;
+                out.SetUINT32(&MF_MT_AVG_BITRATE, rate)?;
                 out.SetUINT32(&MF_MT_MPEG2_PROFILE, eAVEncH264VProfile_High.0 as u32)?;
                 let video = writer.AddStream(&out)?;
                 let input = media_type(&MFMediaType_Video, &MFVideoFormat_NV12)?;
@@ -293,7 +310,7 @@ mod platform {
             let dir = tempfile::tempdir().unwrap();
             for (w, h, sound) in [(640usize, 360usize, true), (1920, 1080, false), (222, 130, false)] {
                 let path = dir.path().join(format!("{w}.mp4"));
-                let mut video = VideoWriter::create(&path, w as u32, h as u32, 30, sound).unwrap();
+                let mut video = VideoWriter::create(&path, w as u32, h as u32, 30, VideoQuality::Normal, sound).unwrap();
                 for n in 0..15u64 {
                     video.add(&picture(w, h, 0), n * 33).unwrap();
                     if sound {
@@ -311,7 +328,7 @@ mod platform {
                     assert!(off <= 8, "{w}x{h} at {x},{y}: {got:?} instead of {want:06x}");
                 }
             }
-            assert!(VideoWriter::create(&dir.path().join("odd.mp4"), 33, 20, 30, false).is_err());
+            assert!(VideoWriter::create(&dir.path().join("odd.mp4"), 33, 20, 30, VideoQuality::Normal, false).is_err());
         }
     }
 }
@@ -319,11 +336,12 @@ mod platform {
 #[cfg(not(windows))]
 mod platform {
     use crate::error::{invalid, Result};
+    use crate::settings::VideoQuality;
     use std::path::Path;
 
     pub struct VideoWriter;
     impl VideoWriter {
-        pub fn create(_: &Path, _: u32, _: u32, _: u32, _: bool) -> Result<Self> {
+        pub fn create(_: &Path, _: u32, _: u32, _: u32, _: VideoQuality, _: bool) -> Result<Self> {
             invalid("Recording needs Windows.")
         }
         pub fn add(&mut self, _: &[u32], _: u64) -> Result<()> {

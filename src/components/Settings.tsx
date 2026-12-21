@@ -78,7 +78,7 @@ export function Settings({ hook, tab, onTab, labels, onLabelsChanged, onTour }: 
           {tab === "organize" && <Organize labels={labels} onLabelsChanged={onLabelsChanged} />}
           {tab === "storage" && <Storage hook={hook} s={view.settings} />}
           {tab === "text" && <TextTab hook={hook} s={view.settings} />}
-          {tab === "about" && <About version={view.version} onTour={onTour} />}
+          {tab === "about" && <About version={view.version} onTour={onTour} s={view.settings} save={hook.save} />}
         </div>
       </div>
     </div>
@@ -182,11 +182,34 @@ function General({ hook, s }: TabProps) {
         />
       </Group>
       <Group title="Screen recording">
-        <Field name="Smoothness of videos" hint="GIFs have up to 12 pictures a second and last up to a minute.">
+        <Field
+          name="Size of videos"
+          hint={`A minute of the whole screen takes up to about ${videoSize(s.recordFps, s.videoQuality)} MB.`}
+        >
+          <select
+            value={s.videoQuality}
+            onChange={(e) => save({ videoQuality: e.target.value as Values["videoQuality"] })}
+          >
+            <option value="small">Small files</option>
+            <option value="normal">Normal</option>
+            <option value="high">Best quality</option>
+          </select>
+        </Field>
+        <Field name="Smoothness of videos" hint="More pictures a second also take more space.">
           <select value={s.recordFps} onChange={(e) => save({ recordFps: Number(e.target.value) })}>
             <option value={15}>15 pictures a second</option>
             <option value={30}>30 pictures a second</option>
             <option value={60}>60 pictures a second</option>
+          </select>
+        </Field>
+        <Field
+          name="Size of GIFs"
+          hint="If one gets larger, it is made smaller after you stop, by using fewer details. Videos look better and take far less space."
+        >
+          <select value={s.gifSize} onChange={(e) => save({ gifSize: Number(e.target.value) })}>
+            <option value={10}>Up to 10 MB, easy to send</option>
+            <option value={25}>Up to 25 MB</option>
+            <option value={50}>Up to 50 MB, best quality</option>
           </select>
         </Field>
         <Toggle
@@ -224,6 +247,12 @@ function General({ hook, s }: TabProps) {
       </Group>
     </>
   );
+}
+
+/** In MB, for a minute of a 1920 x 1080 screen. Rates as in core/video.rs. */
+function videoSize(fps: number, quality: Values["videoQuality"]) {
+  const bits = 1920 * 1080 * fps * { small: 0.05, normal: 0.1, high: 0.2 }[quality] + 160_000;
+  return Math.round((bits * 60) / 8 / 5e6) * 5;
 }
 
 export const THEMES: [Values["theme"], string][] = [
@@ -577,14 +606,21 @@ function Pictures({ hook, s }: TabProps) {
 const PRIVACY: [string, string][] = [
   ["Your pictures stay on this computer.", "Screenshots, their text and your searches are kept in the folders shown under Storage and backup, and nowhere else."],
   ["No account, no tracking, no ads.", "ScreenVault does not count what you do and sends no reports."],
-  ["It goes online only when you press a button.", "That is the one-time download for picture search, a link you open, or one of the GitHub buttons above."],
   ["The clipboard is read only when you paste.", "Nothing watches what you copy. The microphone is never used."],
-  ["One thing we do not control.", "Windows itself draws this window with Microsoft's WebView2, which may contact Microsoft on its own. Your pictures are not part of that."],
+  ["It goes online only for what you can see here.", "Looking for updates on GitHub (can be switched off above), the one-time download for picture search, a link you open, or one of the GitHub buttons."],
+  ["One thing we do not control.", "Windows draws this window with Microsoft's WebView2, which connects to Microsoft when the window opens, for its own purposes. Your pictures are not part of that."],
 ];
 
-function About({ version, onTour }: { version: string; onTour: () => void }) {
+function About({ version, onTour, s, save }: { version: string; onTour: () => void; s: Values; save: (p: Partial<Values>) => Promise<unknown> }) {
   const [stats, loadStats] = useStats();
+  const [looking, setLooking] = useState(false);
   const page = (p: ProjectPage) => () => void attempt(api.openProject(p));
+  const lookNow = async () => {
+    setLooking(true);
+    const found = await attempt(api.updateCheck(true));
+    setLooking(false);
+    if (found === null) toast(`ScreenVault ${version} is the newest version.`); // otherwise it is offered in the corner
+  };
   return (
     <>
       <Group title="Help">
@@ -599,6 +635,17 @@ function About({ version, onTour }: { version: string; onTour: () => void }) {
           <button onClick={page("repo")}>
             <Icon name="star" size={16} />
             Star on GitHub
+          </button>
+        </Field>
+        <Toggle
+          name="Look for updates"
+          hint="When the window opens, at most once a day. Only GitHub is asked; nothing about you or your pictures is sent. You decide whether to install."
+          on={s.checkUpdates}
+          set={(v) => void save({ checkUpdates: v })}
+        />
+        <Field name="">
+          <button onClick={lookNow} disabled={looking}>
+            {looking ? "Looking…" : "Check now"}
           </button>
         </Field>
       </Group>

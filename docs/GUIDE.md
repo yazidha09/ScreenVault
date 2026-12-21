@@ -45,8 +45,14 @@ selection.
 ## Recording the screen
 
 `Alt+Shift+V`, then select an area. Stop with the button on the panel, or with any of ScreenVault's capture keys. Videos
-last up to 30 minutes and include the computer's sound, never the microphone. GIFs last up to one minute. Smoothness,
-sound and the mouse pointer can be changed under Settings, General.
+last up to 30 minutes and include the computer's sound, never the microphone. GIFs last up to one minute.
+
+GIF is an old format that takes a lot of space, above all for games. One that gets larger than 10 MB is made smaller after
+you stop, with fewer details, which takes a few seconds. Long ones lose more than short ones. **For games, record a video:**
+it looks better, has sound, and is much smaller.
+
+Under Settings, General you can change how large GIFs and videos may get, as well as smoothness, sound and the mouse
+pointer.
 
 ## Finding screenshots
 

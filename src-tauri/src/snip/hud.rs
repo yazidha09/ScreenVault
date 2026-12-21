@@ -97,8 +97,8 @@ impl HudView {
         }
     }
 
-    pub fn set_saving(&mut self) {
-        self.hud.text = "Saving…".into();
+    pub fn set_saving(&mut self, progress: Option<String>) {
+        self.hud.text = progress.unwrap_or_else(|| "Saving…".into());
         self.saving = true;
         self.hovered = None;
         self.buttons.clear();
@@ -149,7 +149,7 @@ mod tests {
             let view = HudView::show(hud, HWND::default(), HWND::default(), &Rect::new(0, 0, 1920, 1080), scale).unwrap();
             let canvas = view.canvas();
             let first = view.buttons[0].1;
-            for text in [LONGEST, "Scrolling: 30000 px"] {
+            for text in [LONGEST, "Scrolling: 30000 px", "Making it smaller: 100%"] {
                 let end = (34.0 * scale) as i32 + canvas.text_width(text, &view.fonts.0);
                 assert!(end <= first.left, "{text} at {scale}: {end} > {}", first.left);
             }
@@ -159,9 +159,11 @@ mod tests {
             assert_eq!(view.button_at((5, 5)), None);
             let mut view = view;
             let done = middle(view.buttons[0].1);
-            view.set_saving();
+            view.set_saving(None);
             view.set_text("Recording 0:09".into());
             assert_eq!((view.hud.text.as_str(), view.button_at(done)), ("Saving…", None), "one press is enough");
+            view.set_saving(Some("Making it smaller: 40%".into()));
+            assert_eq!(view.hud.text, "Making it smaller: 40%");
             let canvas = view.canvas();
             // To look at: SCREENVAULT_DUMP=panel.ppm
             if let (Ok(file), true) = (std::env::var("SCREENVAULT_DUMP"), scale == 2.0) {
