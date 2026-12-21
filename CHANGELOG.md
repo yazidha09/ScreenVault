@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.3
+
+- A new look: the sidebar, your screenshots and the preview are rounded panels, and the title bar takes the
+  color of the theme. Search sits in the middle of the top bar. The editor looks the same way.
+- Pictures fade in, cards lift under the pointer, and selected screenshots get a clear round tick.
+- Settings are grouped in cards. Menus, dialogs and messages open more smoothly.
+- The ScreenVault logo in the sidebar takes your accent color.
+
 ## 0.8.2
 
 - GIFs are much smaller. One that gets larger than 10 MB is made again to fit, right after you stop. Choose 10, 25

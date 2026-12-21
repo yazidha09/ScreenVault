@@ -67,6 +67,10 @@ export function Sidebar({ view, savedId, labels, progress, onView, onSaved, onLa
   );
   return (
     <nav className="sidebar" aria-label="Library">
+      <div className="brand">
+        <Logo />
+        ScreenVault
+      </div>
       {item("all", "grid", "All screenshots")}
       {item("recent", "clock", "Recently added")}
       {item("favorites", "star", "Favorites")}
@@ -110,6 +114,20 @@ export function Sidebar({ view, savedId, labels, progress, onView, onSaved, onLa
       <Processing progress={progress} />
       {item("settings", "gear", "Settings")}
     </nav>
+  );
+}
+
+/** The app icon, drawn in the chosen accent color. */
+function Logo() {
+  return (
+    <svg className="logo" viewBox="64 64 896 896" aria-hidden="true">
+      <rect className="tile" x="64" y="64" width="896" height="896" rx="208" />
+      <path
+        className="mark"
+        d="M264 392v-72a56 56 0 0 1 56-56h72M632 264h72a56 56 0 0 1 56 56v72M760 632v72a56 56 0 0 1-56 56h-72M392 760h-72a56 56 0 0 1-56-56v-72M566 566l88 88"
+      />
+      <circle className="mark" cx="488" cy="488" r="104" style={{ strokeWidth: 60 }} />
+    </svg>
   );
 }
 

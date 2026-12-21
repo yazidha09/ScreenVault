@@ -74,7 +74,13 @@ export function Toolbar(p: Props) {
   const sorts: [Sort, string][] = searching ? [["relevance", "Best match"], ...SORTS] : SORTS;
   return (
     <header className="toolbar">
-      <div className="row">
+      <div className="row top">
+        <div className="heading">
+          <h1>{p.title}</h1>
+          <span className="count" aria-live="polite">
+            {p.total !== null && number(p.total)}
+          </span>
+        </div>
         <div className="search">
           <Icon name="search" />
           <input
@@ -94,38 +100,36 @@ export function Toolbar(p: Props) {
             p.searchKeys && <kbd>{p.searchKeys.replaceAll("+", " ")}</kbd>
           )}
         </div>
-        <Popover label="Import" button={<><Icon name="import" />Import</>}>
-          {(close) => (
-            <div className="menu">
-              <button onClick={() => (close(), void pickAndImport(false))}>Images…</button>
-              <button onClick={() => (close(), void pickAndImport(true))}>Folder…</button>
-            </div>
-          )}
-        </Popover>
-        <div className="split">
-          <button className="primary" onClick={() => attempt(api.capture())}>
-            <Icon name="camera" />
-            Capture
-          </button>
-          <Popover className="primary" label="More ways to capture" button={<Icon name="down" size={14} />}>
+        <div className="actions">
+          <Popover label="Import" button={<><Icon name="import" />Import</>}>
             {(close) => (
               <div className="menu">
-                {CAPTURES.map(([mode, icon, name]) => (
-                  <button key={mode} onClick={() => (close(), void attempt(api.capture(mode)))}>
-                    <Icon name={icon} size={16} />
-                    {name}
-                  </button>
-                ))}
+                <button onClick={() => (close(), void pickAndImport(false))}>Images…</button>
+                <button onClick={() => (close(), void pickAndImport(true))}>Folder…</button>
               </div>
             )}
           </Popover>
+          <div className="split">
+            <button className="primary" onClick={() => attempt(api.capture())}>
+              <Icon name="camera" />
+              Capture
+            </button>
+            <Popover className="primary" label="More ways to capture" button={<Icon name="down" size={14} />}>
+              {(close) => (
+                <div className="menu">
+                  {CAPTURES.map(([mode, icon, name]) => (
+                    <button key={mode} onClick={() => (close(), void attempt(api.capture(mode)))}>
+                      <Icon name={icon} size={16} />
+                      {name}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </Popover>
+          </div>
         </div>
       </div>
       <div className="row sub">
-        <h1>{p.title}</h1>
-        <span className="count" aria-live="polite">
-          {p.total !== null && number(p.total)}
-        </span>
         <div className="chips">
           {filters.dateLabel && (
             <Chip text={filters.dateLabel} onClear={() => onFilters({ ...filters, from: null, to: null, dateLabel: "", lastDays: null })} />

@@ -413,6 +413,7 @@ fn main() {
             commands::update_check,
             commands::update_answer,
             commands::update_install,
+            commands::paint_frame,
             commands::paste_image,
             commands::copy_image,
             commands::copy_text,

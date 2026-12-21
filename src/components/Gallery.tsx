@@ -4,8 +4,8 @@ import { type Item, type Section, thumbUrl } from "../api";
 import { briefDate, bytes, clock, timelineSections } from "../format";
 import { Icon } from "./Icon";
 
-const GAP = 14;
-const PAD = 20;
+const GAP = 16;
+const PAD = 24;
 const CAPTION = 50;
 const HEADING = 44;
 const LIST_ROW = 66;
@@ -257,6 +257,11 @@ const Card = memo(function Card({ item, list, open, selected, onClick, onZoom, o
   );
 });
 
+/** Pictures fade in once loaded; one that was loaded already, such as from the cache, is shown at once. */
+const showIfLoaded = (img: HTMLImageElement | null) => {
+  if (img?.complete && img.naturalWidth) img.classList.add("ready");
+};
+
 export function Thumb({ item }: { item: Item }) {
   const [broken, setBroken] = useState(false);
   useEffect(() => setBroken(false), [item.id, item.status]);
@@ -269,7 +274,16 @@ export function Thumb({ item }: { item: Item }) {
     );
   return (
     <span className="thumb">
-      <img src={thumbUrl(item.id)} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setBroken(true)} />
+      <img
+        src={thumbUrl(item.id)}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        ref={showIfLoaded}
+        onLoad={(e) => e.currentTarget.classList.add("ready")}
+        onError={() => setBroken(true)}
+      />
       {(item.duration !== null || item.fileFormat === "gif") && (
         <b>
           {item.fileFormat === "gif" ? "GIF" : <Icon name="play" size={11} filled />}

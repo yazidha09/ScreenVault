@@ -27,6 +27,8 @@ export function applyLook(s: Partial<Settings>) {
     root.style.setProperty("--accent", s.accent);
     root.style.setProperty("--accent-text", readableOn(s.accent));
   }
+  const canvas = getComputedStyle(root).getPropertyValue("--canvas").trim();
+  if (/^#[0-9a-f]{6}$/i.test(canvas)) void api.paintFrame(canvas).catch(() => {});
 }
 
 export function useSettings() {

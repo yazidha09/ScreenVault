@@ -55,6 +55,12 @@ pub async fn search(
     .await
 }
 
+/// The interface tells the color of its background, for the title bar.
+#[tauri::command]
+pub fn paint_frame(window: tauri::WebviewWindow, color: String) {
+    window::paint_frame(&window, &color);
+}
+
 #[tauri::command]
 pub async fn count(app: AppHandle, query: Query) -> Result<u64> {
     run(app, move |_, v| v.searcher.count(&v.db, &query)).await

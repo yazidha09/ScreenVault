@@ -75,14 +75,36 @@ pub fn get(app: &AppHandle, label: &str) -> tauri::Result<WebviewWindow> {
     builder.build()
 }
 
+/// The color behind the panels of each theme, as the interface draws it (`--canvas`).
 pub fn look(theme: Theme) -> (Option<tauri::Theme>, Color) {
     match theme {
-        Theme::Dark => (Some(tauri::Theme::Dark), Color(0x10, 0x11, 0x14, 255)),
+        Theme::Dark => (Some(tauri::Theme::Dark), Color(0x0c, 0x0d, 0x10, 255)),
         Theme::Midnight => (Some(tauri::Theme::Dark), Color(0, 0, 0, 255)),
-        Theme::Light => (Some(tauri::Theme::Light), Color(0xf7, 0xf7, 0xf9, 255)),
-        Theme::Paper => (Some(tauri::Theme::Light), Color(0xf3, 0xee, 0xe2, 255)),
-        Theme::System => (None, Color(0x10, 0x11, 0x14, 255)),
+        Theme::Light => (Some(tauri::Theme::Light), Color(0xe9, 0xeb, 0xef, 255)),
+        Theme::Paper => (Some(tauri::Theme::Light), Color(0xe8, 0xe1, 0xd0, 255)),
+        Theme::System => (None, Color(0x0c, 0x0d, 0x10, 255)),
     }
+}
+
+/// Gives the title bar the color behind the panels, so that the window looks like one piece.
+/// Windows 10 has no such setting and keeps its usual title bar.
+pub fn paint_frame(window: &WebviewWindow, color: &str) {
+    if color.len() != 7 || !color.starts_with('#') {
+        return;
+    }
+    let hex = |i: usize| color.get(i..i + 2).and_then(|h| u32::from_str_radix(h, 16).ok());
+    let (Some(r), Some(g), Some(b)) = (hex(1), hex(3), hex(5)) else { return };
+    #[cfg(windows)]
+    if let Ok(handle) = window.hwnd() {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CAPTION_COLOR};
+        let value: u32 = r | g << 8 | b << 16; // COLORREF is 0x00bbggrr
+        // SAFETY: the window belongs to this process and the attribute takes a COLORREF. Failing,
+        // as on Windows 10, only leaves the usual title bar.
+        let _ = unsafe { DwmSetWindowAttribute(HWND(handle.0), DWMWA_CAPTION_COLOR, (&raw const value).cast(), 4) };
+    }
+    #[cfg(not(windows))]
+    let _ = (window, r, g, b);
 }
 
 /// Brings the main window to the front, from any thread.

@@ -305,6 +305,8 @@ export const api = {
   updateCheck: (asked: boolean) => invoke<UpdateFound | null>("update_check", { asked }),
   updateAnswer: (skip: boolean) => invoke<void>("update_answer", { skip }),
   updateInstall: () => invoke<void>("update_install"),
+  /** Colors the title bar like the background behind the panels. */
+  paintFrame: (color: string) => invoke<void>("paint_frame", { color }),
 
   settings: () => invoke<SettingsView>("get_settings"),
   saveSettings: (settings: Settings) => invoke<SettingsView>("update_settings", { settings }),
