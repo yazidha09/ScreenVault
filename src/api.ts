@@ -156,13 +156,13 @@ export interface Settings {
   startPage: "all" | "recent" | "favorites";
   shortcuts: Record<string, string>;
   quickShortcut: string;
+  pasteShortcut: string;
   textShortcut: string;
   captureTool: "screenVault" | "windows";
   tagCaptures: "program" | "windowTitle" | "off";
   copyImageAfterCapture: boolean;
-  captureCard: boolean;
+  afterCapture: AfterCapture;
   copyTextAfterCapture: boolean;
-  openAfterCapture: boolean;
   editAfterCapture: boolean;
   /** The Print Screen key opens ScreenVault instead of the Windows tool. */
   printScreen: boolean;
@@ -187,6 +187,17 @@ export interface Settings {
   /** Written by the engine only. */
   updateChecked: number;
   updateSkipped: string;
+  /** "en", "fr", or empty for the language of Windows. */
+  language: string;
+}
+/** What appears after a capture. */
+export type AfterCapture = "pin" | "card" | "nothing";
+/** A lighter copy put on the clipboard, in bytes, with its size in pixels. */
+export interface Smaller {
+  bytes: number;
+  before: number;
+  width: number;
+  height: number;
 }
 export interface UpdateFound {
   version: string;
@@ -223,6 +234,8 @@ export interface SettingsView {
   storageCloud: string | null;
   launchAtLogin: boolean;
   version: string;
+  /** "en" or "fr": the user's choice, or Windows' own language. */
+  interfaceLanguage: string;
 }
 export type ProjectPage = "repo" | "bug" | "idea" | "privacy";
 export interface Stats {
@@ -303,6 +316,12 @@ export const api = {
   pasteImage: () => invoke<number>("paste_image"),
   copyImage: (id: number) => invoke<void>("copy_image", { id }),
   copyText: (text: string) => invoke<void>("copy_text", { text }),
+  pinItem: (id: number) => invoke<void>("pin_item", { id }),
+  ocrAddable: () => invoke<{ tag: string; name: string }[]>("ocr_addable"),
+  addOcrLanguage: (tag: string) => invoke<{ tag: string; name: string }[]>("add_ocr_language", { tag }),
+  pastePick: (id: number, paste: boolean) => invoke<void>("paste_pick", { id, paste }),
+  hidePaste: () => invoke<void>("hide_paste"),
+  copySmaller: (id: number) => invoke<Smaller>("copy_smaller", { id }),
   reveal: (id: number) => invoke<void>("reveal", { id }),
   openFile: (id: number) => invoke<void>("open_file", { id }),
 
@@ -330,7 +349,6 @@ export const api = {
   progress: () => invoke<Progress>("progress"),
   setPaused: (paused: boolean) => invoke<void>("set_paused", { paused }),
   ocrLanguages: () => invoke<{ tag: string; name: string }[]>("ocr_languages"),
-  openLanguageSettings: () => invoke<void>("open_language_settings"),
 
   backup: (parent: string) => invoke<JobReport>("backup", { parent }),
   restore: (folder: string) => invoke<JobReport>("restore", { folder }),

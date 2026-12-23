@@ -101,7 +101,7 @@ pub fn prepare(app: &AppHandle) -> Option<WebviewWindow> {
 
 pub fn describe(builder: WebviewWindowBuilder<'_, Wry, AppHandle>) -> WebviewWindowBuilder<'_, Wry, AppHandle> {
     builder
-        .title("Draw on screenshot")
+        .title(screenvault_core::i18n::tr("Draw on screenshot"))
         .inner_size(SMALLEST.0, SMALLEST.1)
         .min_inner_size(SMALLEST.0, SMALLEST.1)
 }

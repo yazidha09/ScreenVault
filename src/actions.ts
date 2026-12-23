@@ -27,6 +27,8 @@ export const ACTIONS = [
   { id: "favorite", group: "Screenshot", title: "Add to or remove from favorites", keys: "F" },
   { id: "copyImage", group: "Screenshot", title: "Copy image", keys: "Ctrl+C" },
   { id: "copyText", group: "Screenshot", title: "Copy text in image", keys: "Ctrl+Shift+C" },
+  { id: "copySmaller", group: "Screenshot", title: "Copy a smaller copy, for chats and e-mail", keys: "" },
+  { id: "pinItem", group: "Screenshot", title: "Pin to screen", keys: "P" },
   { id: "draw", group: "Screenshot", title: "Draw or blur", keys: "E" },
   { id: "openFile", group: "Screenshot", title: "Open in default app", keys: "Ctrl+Enter" },
   { id: "reveal", group: "Screenshot", title: "Show in folder", keys: "Ctrl+E" },

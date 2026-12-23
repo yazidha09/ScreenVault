@@ -85,7 +85,7 @@ export function Sidebar({ view, savedId, labels, progress, onView, onSaved, onLa
               <div className="label-row" key={s.id}>
                 <button className="nav" aria-current={savedId === s.id} onClick={() => onSaved(s)}>
                   <Icon name="bookmark" />
-                  <span>{s.name}</span>
+                  <span translate="no">{s.name}</span>
                 </button>
                 <Popover className="icon" label={`Options for ${s.name}`} button={<Icon name="more" size={16} />}>
                   {(close) => (
@@ -173,7 +173,7 @@ function LabelRow(props: {
         <span className="tint" style={{ color: label.color ?? undefined }}>
           <Icon name={kind === "collection" ? "folder" : "tag"} filled={!!label.color} />
         </span>
-        <span>{label.name}</span>
+        <span translate="no">{label.name}</span>
         <small>{label.count > 0 && number(label.count)}</small>
       </button>
       <Popover className="icon" label={`Options for ${label.name}`} button={<Icon name="more" size={16} />}>

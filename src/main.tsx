@@ -1,5 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { Overlays } from "./components/Overlays";
+import { translatePage } from "./i18n";
 import { applyLook, cachedSettings } from "./useSettings";
 import "./styles.css";
 
@@ -13,14 +14,16 @@ document.addEventListener("contextmenu", (e) => {
 // Each window loads only its own part.
 const pages = {
   "#quick": async () => (await import("./QuickFind")).QuickFind,
+  "#paste": async () => (await import("./PastePicker")).PastePicker,
   "#editor": async () => (await import("./editor/Editor")).EditorWindow,
   "": async () => (await import("./App")).App,
 };
 const Page = await pages[location.hash as keyof typeof pages]();
 
+translatePage();
 createRoot(document.getElementById("root")!).render(
   <>
     <Page />
-    {location.hash !== "#quick" && <Overlays />}
+    {location.hash !== "#quick" && location.hash !== "#paste" && <Overlays />}
   </>,
 );

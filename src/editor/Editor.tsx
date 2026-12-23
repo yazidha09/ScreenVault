@@ -3,7 +3,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { api, type DraftInfo, draftUrl, type PrivateSpot, type SettingsView } from "../api";
 import { Icon, type IconName } from "../components/Icon";
 import { attempt, toast } from "../overlays";
-import { applyLook } from "../useSettings";
+import { t } from "../i18n";
+import { applyView } from "../useSettings";
 import { BACKGROUNDS, type Frame, frameOf, framed, rememberedFrame } from "./frame";
 import {
   areaOf,
@@ -74,10 +75,10 @@ export function EditorWindow() {
   useEffect(() => {
     const load = () => void attempt(api.editorDraft()).then((d) => d !== undefined && setDraft(d));
     load();
-    void api.settings().then((v) => applyLook(v.settings));
+    void api.settings().then((v) => applyView(v));
     const subscriptions = [
       listen("editor-open", load),
-      listen<SettingsView>("settings-changed", (e) => applyLook(e.payload.settings)),
+      listen<SettingsView>("settings-changed", (e) => applyView(e.payload)),
     ];
     return () => subscriptions.forEach((s) => void s.then((off) => off()));
   }, []);
@@ -690,8 +691,8 @@ const PLURALS: Record<string, string> = { "e-mail address": "e-mail addresses", 
 function listOf(spots: PrivateSpot[]): string {
   const counts = new Map<string, number>();
   for (const s of spots) counts.set(NAMES[s.kind], (counts.get(NAMES[s.kind]) ?? 0) + 1);
-  const parts = [...counts].map(([name, n]) => (n === 1 ? `1 ${name}` : `${n} ${PLURALS[name] ?? `${name}s`}`));
-  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
+  const parts = [...counts].map(([name, n]) => `${n} ${t(n === 1 ? name : (PLURALS[name] ?? `${name}s`))}`);
+  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")}${t(" and ")}${parts.at(-1)}` : parts[0];
 }
 
 function FrameBar({ frame, onFrame }: { frame: Frame; onFrame: (f: Frame) => void }) {

@@ -45,6 +45,52 @@ pub(crate) struct Similar {
     pub far: Vec<String>,
 }
 
+/// The word without accents, so that "telephone" is one typing mistake from "téléphone" and not three.
+/// Lowercase in, lowercase out. Search itself ignores accents already, so these forms find the same.
+pub(crate) fn fold(word: &str) -> std::borrow::Cow<'_, str> {
+    if word.is_ascii() {
+        return word.into();
+    }
+    let mut out = String::with_capacity(word.len());
+    for c in word.chars() {
+        let plain = match c {
+            'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => "a",
+            'ç' | 'ć' | 'č' => "c",
+            'ď' | 'đ' => "d",
+            'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ė' | 'ę' | 'ě' => "e",
+            'ğ' => "g",
+            'ì' | 'í' | 'î' | 'ï' | 'ī' | 'į' | 'ı' => "i",
+            'ł' => "l",
+            'ñ' | 'ń' | 'ň' => "n",
+            'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ő' => "o",
+            'ř' => "r",
+            'ś' | 'š' | 'ş' => "s",
+            'ť' | 'ţ' => "t",
+            'ù' | 'ú' | 'û' | 'ü' | 'ū' | 'ů' | 'ű' | 'ų' => "u",
+            'ý' | 'ÿ' => "y",
+            'ź' | 'ż' | 'ž' => "z",
+            'œ' => "oe",
+            'æ' => "ae",
+            'ß' => "ss",
+            _ => {
+                out.push(c);
+                continue;
+            }
+        };
+        out.push_str(plain);
+    }
+    out.into()
+}
+
+/// One letter without its accent, for comparing text position by position: "œ" becomes "o".
+pub(crate) fn base_letter(c: char) -> char {
+    if c.is_ascii() {
+        return c;
+    }
+    let mut buf = [0u8; 4];
+    fold(c.encode_utf8(&mut buf)).chars().next().unwrap_or(c)
+}
+
 /// One bit per letter (hashed for other scripts), to compare letters used at a glance.
 fn letters(word: &str) -> u32 {
     word.chars().fold(0, |m, c| m | 1 << (c as u32 % 32))
@@ -63,6 +109,7 @@ impl Vocabulary {
     }
 
     fn add(&mut self, word: &str) {
+        let word = &*fold(word);
         let chars = word.chars().count();
         if word.len() > u8::MAX as usize || chars > MAX_WORD {
             return;
@@ -78,6 +125,7 @@ impl Vocabulary {
 
     /// `term` must be lowercase. Words that start with it are left out: normal search finds those.
     pub fn similar(&self, term: &str, allow_typos: bool) -> Similar {
+        let term = &*fold(term);
         let query: Vec<char> = term.chars().collect();
         let n = query.len();
         if !(4..=MAX_WORD).contains(&n) || !query.iter().any(|c| c.is_alphabetic()) {
@@ -184,6 +232,16 @@ mod tests {
         assert_eq!(v.similar("nulpointerexeption", true).far, ["nullpointerexception"], "two mistakes in a long word");
         assert_eq!(v.similar("son", true), Similar::default(), "too short to guess");
         assert_eq!(v.similar("2026", true), Similar::default(), "numbers are never guessed");
+    }
+
+    #[test]
+    fn accents_are_not_mistakes() {
+        let v = vocabulary(&["téléphone", "reçu", "cœur", "garçon"]);
+        assert_eq!(v.similar("telephonne", true).near, ["telephone"], "one mistake, not four");
+        assert_eq!(v.similar("téléfone", true).far, ["telephone"]);
+        assert_eq!(v.similar("garcons", true).near, ["garcon"]);
+        assert_eq!(fold("cœur"), "coeur");
+        assert_eq!(fold("plain"), "plain");
     }
 
     #[test]

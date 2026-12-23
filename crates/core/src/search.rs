@@ -192,10 +192,12 @@ pub fn fts_expression(input: &str) -> Option<String> {
 /// A short excerpt of `text` around the first of `terms` that occurs in it.
 fn snippet(text: &str, terms: &[String]) -> Option<String> {
     let chars: Vec<char> = text.chars().map(|c| if c.is_whitespace() { ' ' } else { c }).collect();
-    // One lowercase char per source char keeps positions aligned for every script.
-    let lower: Vec<char> = chars.iter().map(|c| c.to_lowercase().next().unwrap_or(*c)).collect();
+    // One lowercase char per source char keeps positions aligned for every script. Accents are
+    // left out, as search leaves them out: "ete" finds "été".
+    let plain = |c: char| crate::fuzzy::base_letter(c.to_lowercase().next().unwrap_or(c));
+    let lower: Vec<char> = chars.iter().map(|c| plain(*c)).collect();
     let pos = terms.iter().find_map(|t| {
-        let needle: Vec<char> = t.chars().flat_map(|c| c.to_lowercase()).collect();
+        let needle: Vec<char> = t.chars().map(plain).collect();
         lower.windows(needle.len().max(1)).position(|w| w == needle)
     })?;
     let start = pos.saturating_sub(40);
@@ -837,6 +839,8 @@ mod tests {
         let s = snippet("İİİ straße NullPointer\nat Main", &["pointer".into()]).unwrap();
         assert!(s.contains("NullPointer at Main"));
         assert_eq!(snippet("abc", &["zzz".into()]), None);
+        let s = snippet("Il a été très content", &["ete".into()]).unwrap();
+        assert!(s.contains("été très"), "accents are left out, as search leaves them out");
     }
 
     #[test]

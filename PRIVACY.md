@@ -3,7 +3,7 @@
 **Your screenshots stay on your computer.** ScreenVault has no account, no server, no tracking and no ads. I, the maker,
 cannot see your pictures, what you search for, or that you use ScreenVault at all.
 
-*Applies to ScreenVault 0.8.4. Last changed on 20 December 2026.*
+*Applies to ScreenVault 0.8.5. Last changed on 23 December 2026.*
 
 ## What is kept, and where
 
@@ -34,6 +34,8 @@ these things:
   downloaded. I can see only that total number. No name, number or anything else that identifies you or your computer is
   sent. If there is a new version, ScreenVault asks you first, and installs it only if it carries my signature. You can
   switch this off under Settings, Help and privacy, and still look by hand with "Check now".
+- **Adding a reading language:** when you press "Add" under Settings, Text and pictures, Windows itself downloads that
+  language from Windows Update, after asking you. ScreenVault sends nothing.
 - **Download for picture search:** gets 208 MB from huggingface.co, once, when you press the button. Like every website, it
   sees your internet address.
 - **Opening a link, e-mail address or phone number** found in a picture: opens your browser, e-mail or phone program.

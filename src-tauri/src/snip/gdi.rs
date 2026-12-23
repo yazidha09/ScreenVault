@@ -1,6 +1,7 @@
 //! Small safe layer over the GDI calls the overlay needs.
 
 use super::geometry::Rect;
+use screenvault_core::i18n::tr;
 use std::ffi::c_void;
 use windows::core::{Result, PCWSTR};
 use windows::Win32::Foundation::{COLORREF, RECT};
@@ -136,8 +137,9 @@ impl Canvas {
         self.fill(&Rect { left: area.right, top: area.top, bottom: area.bottom, right: o.right }, rgb);
     }
 
+    /// Draws `text` in the language of the interface, as all text drawn here is ScreenVault's own.
     pub fn text(&self, text: &str, area: &Rect, font: &Font, rgb: u32, format: DRAW_TEXT_FORMAT) {
-        let mut chars: Vec<u16> = text.encode_utf16().collect();
+        let mut chars: Vec<u16> = tr(text).encode_utf16().collect();
         // SAFETY: the font outlives the call and is deselected before returning.
         unsafe {
             let before = SelectObject(self.dc, font.0.into());
@@ -148,7 +150,7 @@ impl Canvas {
     }
 
     pub fn text_width(&self, text: &str, font: &Font) -> i32 {
-        let mut chars: Vec<u16> = text.encode_utf16().collect();
+        let mut chars: Vec<u16> = tr(text).encode_utf16().collect();
         let mut r = RECT::default();
         // SAFETY: as in `text`; DT_CALCRECT only measures.
         unsafe {

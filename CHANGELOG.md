@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.8.5
+
+- Pins: after a screenshot, a small picture of it stays in the corner of the screen, above everything, until you close
+  it. Click it to open the screenshot in ScreenVault, drag it anywhere, turn the mouse wheel to make it larger. Any
+  screenshot can be pinned from the library too. Settings, Capture, "Then show" chooses a pin, a card or nothing;
+  "Open it in ScreenVault" is gone.
+- Paste a screenshot: `Alt+Shift+P` shows your 10 latest screenshots next to the pointer, over any program. Click one,
+  or press 1 to 0, and it is pasted where you were. Shift only copies it.
+- Copy smaller: a lighter copy of a screenshot, for chats and e-mail, at most 1600 pixels wide and often several times
+  lighter. The screenshot itself stays as it is. In the preview, under the "…" button.
+- ScreenVault in French: choose under Settings, General, or it follows Windows. The capture screen, the pins and the
+  tray menu too.
+- Searching in French: accents no longer count as typing mistakes, and picture search understands everyday French
+  words ("voiture rouge", "plage", "coucher de soleil").
+- Text in other alphabets: Settings, Text and pictures, "Add a language" teaches Windows to read Arabic, Russian,
+  Chinese, Japanese, Greek, French accents and more (Windows asks for permission, and downloads it once). Every line
+  is then read in the language that makes the most sense of it.
+
 ## 0.8.4
 
 - Several parts in one capture: hold Ctrl and drag over each part, press Enter, and save them as one picture (one

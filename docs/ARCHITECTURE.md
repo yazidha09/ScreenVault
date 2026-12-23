@@ -132,6 +132,18 @@ colour, two further passes read its *saturation*, at full and half size, and add
 else. On 60 poster-like images with ten colour pairs this raised titles found from 74% to 98%, without
 adding stray words.
 
+**Several languages.** With the language set to "every language" (empty), `ocr::open` reads with the user's own
+recognition language first and then once with every other installed one (one plain pass each, without the colour
+passes). `ocr::choose` keeps, per line, what reads best: a language with its own alphabet (Arabic, Cyrillic, Greek,
+Chinese, Japanese, Korean) wins a line when at least 60% of what it read is that alphabet and it is not much shorter,
+as English reads such lines as nonsense or as look-alike Latin letters; languages that share the Latin alphabet win
+only with more real words ("été" over "6t6"). With one language installed nothing changes. Languages are added with
+`Add-WindowsCapability Language.OCR~~~<tag>` in an elevated PowerShell that Windows asks permission for
+(`src-tauri/src/languages.rs`); `ocr::languages_changed` makes engines open again.
+
+**Accents.** The full-text index removes accents (`remove_diacritics 2`); fuzzy matching folds them too
+(`fuzzy::fold`), so "telephone" is one typing mistake from "téléphone", not three.
+
 When recognition improves, `ocr::VERSION` is raised and existing images are read again once, in the
 background. Text edited by the user is kept (`text_edited`).
 
@@ -318,6 +330,31 @@ canvas with padding, a rounded clip and a shadow. Space and corners grow with th
 table. JPEG files are embedded as they are (DCTDecode), other pictures as zlib-compressed RGB on white (FlateDecode),
 so nothing is lost. A4 and Letter pages turn for wide pictures, and pictures much taller than wide are cut into page
 high slices. The file is written next to the target and renamed when complete.
+
+## Pins, pasting and smaller copies
+
+**Pins** are plain popup windows on the capture thread (`snip/pin.rs`), like the card: no web view, a picture of at
+most 1600 px kept in a GDI bitmap, drawn scaled. They do not take the focus (`WS_EX_NOACTIVATE`, `MA_NOACTIVATE`), are
+left out of captures (`WDA_EXCLUDEFROMCAPTURE`), and stack from the corner of their screen until moved. A click opens
+the screenshot through the same callback as the card.
+
+**The paste picker** (`paste.rs`) is a web view window like Quick Find. The shortcut remembers the window in front;
+choosing a screenshot copies it, hides the picker, brings that window back and sends `Ctrl+V` with `SendInput`.
+Windows does not let that reach programs running as administrator; the picture is on the clipboard anyway.
+
+**Smaller copies** (`imaging::smaller`): at most 1600 px, encoded as JPEG (quality 82) and as PNG, and the lighter one
+is kept in the cache folder and copied as a file. If the original is lighter, the original is copied.
+
+## Languages
+
+The interface is written in English; `src/i18n/fr.json` holds the French: exact texts, names of keys, nouns for
+plurals, and patterns for texts with numbers or names in them (`$1` is a part as it was, `{1}` a part translated in
+turn). In each window a `MutationObserver` translates text and the `title`, `aria-label` and `placeholder`
+attributes as React writes them, so components need no changes and anything untranslated still shows, in English.
+The user's own words are left alone: file names, OCR text, names of collections and tags (`translate="no"` and a
+few classes). What Rust draws itself (capture screen, card, pins, tray menu, window titles) goes through
+`screenvault_core::i18n::tr`, which reads the same file. Dates and numbers use the `fr-FR` locale. Picture search
+puts French queries into English (`french.rs`, about 250 everyday words), as its model knows only English.
 
 ## Duplicates
 

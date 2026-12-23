@@ -22,6 +22,8 @@ const HIGHEST_REST: f32 = 0.03;
 pub struct Pictures {
     pub eyes: Arc<Eyes>,
     enabled: AtomicBool,
+    /// Searches are written in French: their words are put into English, which the model knows.
+    french: AtomicBool,
     index: Mutex<Index>,
     /// Descriptions of the latest searches: typing goes back and forth, and paging repeats them.
     recent: Mutex<VecDeque<(String, Arc<Look>)>>,
@@ -99,6 +101,7 @@ impl Pictures {
         Self {
             eyes: Arc::new(eyes),
             enabled: AtomicBool::new(true),
+            french: AtomicBool::new(false),
             index: Mutex::default(),
             recent: Mutex::default(),
         }
@@ -114,6 +117,10 @@ impl Pictures {
         self.enabled.store(on, Relaxed);
     }
 
+    pub fn set_french(&self, on: bool) {
+        self.french.store(on, Relaxed);
+    }
+
     /// Switched on, and the model is there.
     pub fn is_active(&self) -> bool {
         self.enabled.load(Relaxed) && self.eyes.is_ready()
@@ -125,6 +132,7 @@ impl Pictures {
             return Ok(Vec::new());
         }
         let key = text.trim().to_lowercase();
+        let key = if self.french.load(Relaxed) { crate::french::to_english(&key) } else { key };
         // One letter describes nothing.
         if key.chars().filter(|c| c.is_alphanumeric()).count() < 2 {
             return Ok(Vec::new());

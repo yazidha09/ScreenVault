@@ -85,6 +85,9 @@ export function Shortcuts({ hook, s }: { hook: SettingsHook; s: Settings }) {
         <Field name="Quick Find" hint="Find and copy a screenshot without leaving what you are doing.">
           <GlobalShortcut value={s.quickShortcut} onChange={(v) => save({ quickShortcut: v })} />
         </Field>
+        <Field name="Paste a screenshot" hint="Shows your latest screenshots next to the pointer. Pick one to paste it into the program you are in.">
+          <GlobalShortcut value={s.pasteShortcut} onChange={(v) => save({ pasteShortcut: v })} />
+        </Field>
         <Field name="Copy text from screen" hint="Select an area to copy the text in it.">
           <GlobalShortcut value={s.textShortcut} onChange={(v) => save({ textShortcut: v })} />
         </Field>

@@ -4,7 +4,7 @@ import { api, CANCELLED, EVERYTHING, type Item, type Section, type SettingsView 
 import { Icon } from "./components/Icon";
 import { matchHeading, Thumb } from "./components/Gallery";
 import { briefDate } from "./format";
-import { applyLook } from "./useSettings";
+import { applyView } from "./useSettings";
 
 const RESULTS = 30;
 
@@ -48,9 +48,9 @@ export function QuickFind() {
         input.current?.focus();
         void api.picturesWarm();
       }),
-      listen<SettingsView>("settings-changed", (e) => applyLook(e.payload.settings)),
+      listen<SettingsView>("settings-changed", (e) => applyView(e.payload)),
     ];
-    void api.settings().then((v) => applyLook(v.settings));
+    void api.settings().then((v) => applyView(v));
     void api.picturesWarm();
     return () => subscriptions.forEach((s) => void s.then((off) => off()));
   }, [search]);

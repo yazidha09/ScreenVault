@@ -1,13 +1,13 @@
 //! Commands the interface can call. Each one runs on a worker thread, so a slow disk or a busy
 //! database never freezes the window.
 
-use crate::snip::{Mode, Shot};
-use crate::{apply_shortcuts, apply_theme, apply_watched_folders, editor, global_shortcuts, quick, window};
+use crate::snip::{Mode, Pin, Shot};
+use crate::{apply_shortcuts, apply_theme, apply_watched_folders, editor, global_shortcuts, paste, quick, window};
 use crate::{capture as cap, update, Vault};
 use screenvault_core::organize::{self, Kind, Label};
 use screenvault_core::pipeline::{Origin, Progress};
 use screenvault_core::search::{Cursor, Page, Query};
-use screenvault_core::settings::{cloud_provider, Settings};
+use screenvault_core::settings::{cloud_provider, AfterCapture, Settings};
 use screenvault_core::saved::{self, SavedSearch};
 use screenvault_core::{backup as bk, duplicates as dup, facts, library, ocr, pdf, rules as rl, Error, Result as CoreResult};
 use serde::Serialize;
@@ -338,13 +338,94 @@ pub async fn paste_image(app: AppHandle) -> Result<i64> {
 
 #[tauri::command]
 pub async fn copy_image(app: AppHandle, id: i64) -> Result<()> {
-    run(app, move |_, v| {
-        let (path, format) = library::locate(&v.db, id)?;
-        if format == "mp4" || format == "gif" {
-            return cap::copy_file(&existing_file(v, id)?); // as a picture it would stand still
+    run(app, move |_, v| copy_item(v, id)).await
+}
+
+fn copy_item(v: &Vault, id: i64) -> CoreResult<()> {
+    let (path, format) = library::locate(&v.db, id)?;
+    if format == "mp4" || format == "gif" {
+        return cap::copy_file(&existing_file(v, id)?); // as a picture it would stand still
+    }
+    let img = screenvault_core::imaging::decode(&path)?.into_rgba8();
+    cap::copy_picture(&Shot { width: img.width(), height: img.height(), rgba: img.into_raw() })
+}
+
+/// From the paste picker: copies a screenshot and, with `paste`, pastes it into the program that was
+/// in front when the picker opened.
+#[tauri::command]
+pub async fn paste_pick(app: AppHandle, id: i64, paste: bool) -> Result<()> {
+    run(app, move |app, v| {
+        copy_item(v, id)?;
+        paste::hide(app);
+        if paste {
+            paste::paste_into_previous();
         }
-        let img = screenvault_core::imaging::decode(&path)?.into_rgba8();
-        cap::copy_picture(&Shot { width: img.width(), height: img.height(), rgba: img.into_raw() })
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn hide_paste(app: AppHandle) {
+    paste::hide(&app);
+}
+
+/// Pins a screenshot from the library to the screen, as after a capture.
+#[tauri::command]
+pub async fn pin_item(app: AppHandle, id: i64) -> Result<()> {
+    run(app, move |_, v| {
+        let path = existing_file(v, id)?;
+        let format = library::locate(&v.db, id)?.1;
+        let image = if format == "mp4" {
+            screenvault_core::video::first_picture(&path)?
+        } else {
+            screenvault_core::imaging::decode(&path)?
+        };
+        let Some(picture) = cap::small_picture(image, AfterCapture::Pin)? else { return Ok(()) };
+        let Some(s) = &v.snipper else { return Err(Error::Invalid("The capture tool is not running.".into())) };
+        s.pin(Pin { id, picture });
+        Ok(())
+    })
+    .await
+}
+
+/// Longest side of a smaller copy: sharp on a laptop screen, light enough for chats and e-mail.
+const SMALLER_LONGEST: u32 = 1_600;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Smaller {
+    bytes: u64,
+    before: u64,
+    width: u32,
+    height: u32,
+}
+
+/// Copies a lighter copy of a screenshot as a file, to paste into a chat or an e-mail. The copy is
+/// kept in the cache folder; the screenshot itself is not changed.
+#[tauri::command]
+pub async fn copy_smaller(app: AppHandle, id: i64) -> Result<Smaller> {
+    run(app, move |_, v| {
+        let path = existing_file(v, id)?;
+        let format = library::locate(&v.db, id)?.1;
+        if format == "mp4" || format == "gif" {
+            return Err(Error::Invalid("Only pictures can be made smaller.".into()));
+        }
+        let before = std::fs::metadata(&path)?.len();
+        let img = screenvault_core::imaging::decode(&path)?;
+        let (bytes, ext, width, height) = screenvault_core::imaging::smaller(&img, SMALLER_LONGEST)?;
+        if bytes.len() as u64 >= before {
+            // Already as light as it gets: the file itself.
+            cap::copy_file(&path)?;
+            return Ok(Smaller { bytes: before, before, width: img.width(), height: img.height() });
+        }
+        let dir = v.pipeline.settings().cache_dir.join("Smaller copies");
+        std::fs::create_dir_all(&dir)?;
+        let stem = path.file_stem().map_or("Screenshot".into(), |s| s.to_string_lossy());
+        let out = dir.join(format!("{stem} (smaller).{ext}"));
+        std::fs::write(&out, &bytes)?;
+        cap::copy_file(&out)?;
+        Ok(Smaller { bytes: bytes.len() as u64, before, width, height })
     })
     .await
 }
@@ -412,6 +493,7 @@ pub struct SettingsView {
     storage_cloud: Option<&'static str>,
     launch_at_login: bool,
     version: &'static str,
+    interface_language: &'static str,
 }
 
 fn view(app: &AppHandle, v: &Vault) -> SettingsView {
@@ -422,6 +504,7 @@ fn view(app: &AppHandle, v: &Vault) -> SettingsView {
         storage_cloud: cloud_provider(&settings.storage_dir),
         launch_at_login: app.autolaunch().is_enabled().unwrap_or(false),
         version: env!("CARGO_PKG_VERSION"),
+        interface_language: settings.interface_language(),
         settings,
         problems,
     }
@@ -455,6 +538,12 @@ pub async fn update_settings(app: AppHandle, mut settings: Settings) -> Result<S
         }
         if settings.watched_folders != old.watched_folders {
             apply_watched_folders(app, &settings.watched_folders);
+        }
+        if settings.interface_language() != old.interface_language() {
+            screenvault_core::i18n::set_language(settings.interface_language());
+            if let (Some(tray), Ok(menu)) = (app.tray_by_id("main"), crate::tray_menu(app)) {
+                let _ = tray.set_menu(Some(menu));
+            }
         }
         let view = view(app, v);
         let _ = app.emit("settings-changed", &view);
@@ -529,9 +618,19 @@ pub async fn ocr_languages(app: AppHandle) -> Result<Vec<ocr::Language>> {
     run(app, |_, _| Ok(ocr::languages())).await
 }
 
+/// Languages Windows can learn to read, and adding one (Windows asks the user first).
 #[tauri::command]
-pub async fn open_language_settings(app: AppHandle) -> Result<()> {
-    run(app, |_, _| tauri_plugin_opener::open_url("ms-settings:regionlanguage", None::<&str>).map_err(msg)).await
+pub async fn ocr_addable(app: AppHandle) -> Result<Vec<ocr::Language>> {
+    run(app, |_, _| Ok(crate::languages::addable())).await
+}
+
+#[tauri::command]
+pub async fn add_ocr_language(app: AppHandle, tag: String) -> Result<Vec<ocr::Language>> {
+    run(app, move |_, _| {
+        crate::languages::add(&tag)?;
+        Ok(ocr::languages())
+    })
+    .await
 }
 
 // ---------------------------------------------------------------- picture search

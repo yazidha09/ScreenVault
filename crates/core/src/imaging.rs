@@ -216,6 +216,30 @@ pub fn stack(parts: &[(Vec<u8>, u32, u32)], gap: u32, background: [u8; 4]) -> (V
     (out, width, height)
 }
 
+/// A lighter copy for sending: at most `longest` pixels on its longest side, as JPEG or PNG, whichever
+/// is smaller. Text on a plain background is often smaller as PNG; photos and gradients as JPEG.
+/// Returns the file's bytes, its extension and the new size.
+pub fn smaller(img: &DynamicImage, longest: u32) -> Result<(Vec<u8>, &'static str, u32, u32)> {
+    let img = if img.width().max(img.height()) > longest {
+        img.resize(longest, longest, FilterType::Triangle)
+    } else {
+        img.clone()
+    };
+    // JPEG has no transparency: what is see-through becomes white, as it looks on most pages.
+    let mut rgb = image::RgbImage::new(img.width(), img.height());
+    for (to, from) in rgb.pixels_mut().zip(img.to_rgba8().pixels()) {
+        let a = from[3] as u32;
+        let mix = |c: u8| ((c as u32 * a + 255 * (255 - a)) / 255) as u8;
+        *to = image::Rgb([mix(from[0]), mix(from[1]), mix(from[2])]);
+    }
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 82).encode_image(&rgb)?;
+    let mut png = Vec::new();
+    DynamicImage::ImageRgb8(rgb).write_to(&mut std::io::Cursor::new(&mut png), PNG)?;
+    let (w, h) = (img.width(), img.height());
+    Ok(if png.len() < jpeg.len() { (png, "png", w, h) } else { (jpeg, "jpg", w, h) })
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -232,6 +256,26 @@ mod tests {
         assert_eq!(at(1, 3), [0, 0, 255, 255], "centred");
         assert_eq!(at(2, 5), [0, 0, 255, 255]);
         assert_eq!(super::stack(&[], 8, [0; 4]), (vec![], 0, 0));
+    }
+
+    #[test]
+    fn smaller_copies_are_smaller_and_fit() {
+        // Noise, like a photo: JPEG wins, and the size comes down to the limit.
+        let mut seed = 7u32;
+        let noisy = image::RgbaImage::from_fn(2400, 1200, |_, _| {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            let v = (seed >> 16) as u8;
+            image::Rgba([v, v / 2, 255 - v, 255])
+        });
+        let (bytes, ext, w, h) = super::smaller(&image::DynamicImage::ImageRgba8(noisy), 1600).unwrap();
+        assert_eq!((ext, w, h), ("jpg", 1600, 800));
+        let back = image::load_from_memory(&bytes).unwrap();
+        assert_eq!((back.width(), back.height()), (1600, 800));
+        // A flat picture, like a page of an app: PNG wins, and a small one keeps its size.
+        let flat = image::RgbaImage::from_pixel(600, 400, image::Rgba([240, 242, 245, 255]));
+        let (bytes, ext, _, _) = super::smaller(&image::DynamicImage::ImageRgba8(flat), 1600).unwrap();
+        assert_eq!(ext, "png");
+        assert_eq!(image::load_from_memory(&bytes).unwrap().width(), 600);
     }
 
     use super::*;

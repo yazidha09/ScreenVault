@@ -196,6 +196,7 @@ impl Pipeline {
     ) -> Result<Self> {
         if let Some(p) = &pictures {
             p.set_enabled(settings.picture_search);
+            p.set_french(settings.interface_language() == "fr");
         }
         let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
         let (imports, import_rx) = bounded(256);
@@ -284,6 +285,7 @@ impl Pipeline {
         }
         if let Some(p) = &self.0.pictures {
             p.set_enabled(new.picture_search);
+            p.set_french(new.interface_language() == "fr");
         }
         *self.0.settings.write().unwrap_or_else(|e| e.into_inner()) = new;
         self.wake();
@@ -765,8 +767,10 @@ impl Inner {
         engine: &mut Option<(String, Box<dyn ocr::OcrEngine>)>,
     ) -> Result<()> {
         let language = self.settings().ocr_language;
-        if engine.as_ref().is_none_or(|(tag, _)| *tag != language) {
-            *engine = Some((language.clone(), ocr::open(&language)?));
+        // Opened anew when the language changes, or when Windows has learned another one.
+        let key = format!("{language}#{}", ocr::generation());
+        if engine.as_ref().is_none_or(|(k, _)| *k != key) {
+            *engine = Some((key, ocr::open(&language)?));
         }
         let text = match engine {
             Some((_, e)) => e.recognize(&imaging::decode(path)?)?,

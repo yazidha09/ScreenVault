@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type LabelKind, type Labels, type Rule } from "../api";
+import { t } from "../i18n";
 import { plural } from "../format";
 import { attempt, toast } from "../overlays";
 import { Icon } from "./Icon";
@@ -7,12 +8,15 @@ import { Group } from "./Settings";
 import { createLabel } from "./Sidebar";
 
 /** Starting points. A missing collection is created when its idea is used. */
-const IDEAS: [string, string][] = [
-  ["Purchases", "invoice, receipt, order confirmation, total paid"],
-  ["Programming", "exception, traceback, npm, git commit, undefined"],
-  ["University", "lecture, exam, semester, assignment"],
-  ["Gaming", "victory, game over, achievement, quest"],
-];
+/** In the language of the interface: the words are looked for in screenshots, which are in it too. */
+const IDEAS: [string, string][] = (
+  [
+    ["Purchases", "invoice, receipt, order confirmation, total paid"],
+    ["Programming", "exception, traceback, npm, git commit, undefined"],
+    ["University", "lecture, exam, semester, assignment"],
+    ["Gaming", "victory, game over, achievement, quest"],
+  ] as [string, string][]
+).map(([name, words]) => [t(name), t(words)]);
 
 export function Organize({ labels, onLabelsChanged }: { labels: Labels; onLabelsChanged: () => void }) {
   const [rules, setRules] = useState<Rule[]>([]);
@@ -113,7 +117,7 @@ export function Organize({ labels, onLabelsChanged }: { labels: Labels; onLabels
               </option>
               <optgroup label="Collections">
                 {labels.collections.map((l) => (
-                  <option key={l.id} value={`collection:${l.id}`}>
+                  <option key={l.id} value={`collection:${l.id}`} translate="no">
                     {l.name}
                   </option>
                 ))}
@@ -121,7 +125,7 @@ export function Organize({ labels, onLabelsChanged }: { labels: Labels; onLabels
               </optgroup>
               <optgroup label="Tags">
                 {labels.tags.map((l) => (
-                  <option key={l.id} value={`tag:${l.id}`}>
+                  <option key={l.id} value={`tag:${l.id}`} translate="no">
                     {l.name}
                   </option>
                 ))}

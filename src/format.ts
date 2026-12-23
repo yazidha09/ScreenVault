@@ -1,8 +1,12 @@
+import { locale, nounFor } from "./i18n";
+
 const DAY = 86_400_000;
 
 export function bytes(n: number): string {
-  if (n < 1000) return `${n} B`;
-  const units = ["KB", "MB", "GB", "TB"];
+  // French writes octets: Ko, Mo, Go.
+  const french = locale === "fr-FR";
+  if (n < 1000) return `${n} ${french ? "o" : "B"}`;
+  const units = french ? ["Ko", "Mo", "Go", "To"] : ["KB", "MB", "GB", "TB"];
   let i = -1;
   do {
     n /= 1000;
@@ -16,15 +20,15 @@ export function clock(ms: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-export const number = (n: number) => n.toLocaleString();
-export const plural = (n: number, one: string, many = `${one}s`) => `${number(n)} ${n === 1 ? one : many}`;
+export const number = (n: number) => n.toLocaleString(locale);
+export const plural = (n: number, one: string, many = `${one}s`) => `${number(n)} ${nounFor(n, one, many)}`;
 
-const time = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
-const short = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
-const shortYear = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
-const full = new Intl.DateTimeFormat(undefined, { dateStyle: "long", timeStyle: "short" });
-const monthName = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
-const monthOnly = new Intl.DateTimeFormat(undefined, { month: "long" });
+const time = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" });
+const short = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" });
+const shortYear = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" });
+const full = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" });
+const monthName = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" });
+const monthOnly = new Intl.DateTimeFormat(locale, { month: "long" });
 
 export const longDate = (ms: number) => full.format(ms);
 export const month = (year: number, m: number) => monthName.format(new Date(year, m - 1, 1));

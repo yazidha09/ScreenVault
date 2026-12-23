@@ -6,6 +6,8 @@ pub mod db;
 pub mod duplicates;
 mod error;
 pub mod facts;
+pub mod french;
+pub mod i18n;
 mod fuzzy;
 pub mod imaging;
 pub mod library;

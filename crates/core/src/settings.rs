@@ -51,6 +51,17 @@ pub enum TagCaptures {
     Off,
 }
 
+/// What appears after a capture, unless it was taken from ScreenVault's own window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AfterCapture {
+    /// A small picture in the corner that stays until it is closed; a click opens the screenshot.
+    Pin,
+    /// A small confirmation in the corner that goes away by itself.
+    Card,
+    Nothing,
+}
+
 /// How much space videos may take.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -88,16 +99,16 @@ pub struct Settings {
     pub shortcuts: BTreeMap<String, String>,
     /// Global: opens Quick Find.
     pub quick_shortcut: String,
+    /// Global: the latest screenshots next to the pointer, to paste one into the program in front.
+    pub paste_shortcut: String,
     /// Global: copies the text in a part of the screen.
     pub text_shortcut: String,
     pub capture_tool: CaptureTool,
     pub tag_captures: TagCaptures,
     /// The Windows tool always does this.
     pub copy_image_after_capture: bool,
-    /// Confirm captures with a small picture in the corner of the screen.
-    pub capture_card: bool,
+    pub after_capture: AfterCapture,
     pub copy_text_after_capture: bool,
-    pub open_after_capture: bool,
     /// The Print Screen key opens ScreenVault instead of the Windows tool.
     pub print_screen: bool,
     /// The user has been asked about that.
@@ -133,6 +144,8 @@ pub struct Settings {
     pub update_checked: i64,
     /// A version the user does not want.
     pub update_skipped: String,
+    /// The language of the interface: "en", "fr", or empty for the one Windows uses.
+    pub language: String,
 }
 
 impl Default for Settings {
@@ -156,13 +169,13 @@ impl Default for Settings {
             start_page: "all".into(),
             shortcuts: BTreeMap::new(),
             quick_shortcut: "Alt+Shift+F".into(),
+            paste_shortcut: "Alt+Shift+P".into(),
             text_shortcut: "Alt+Shift+T".into(),
             capture_tool: CaptureTool::ScreenVault,
             tag_captures: TagCaptures::Program,
             copy_image_after_capture: true,
-            capture_card: true,
+            after_capture: AfterCapture::Pin,
             copy_text_after_capture: false,
-            open_after_capture: false,
             print_screen: false,
             asked_print_screen: false,
             tour_done: false,
@@ -183,17 +196,35 @@ impl Default for Settings {
             check_updates: true,
             update_checked: 0,
             update_skipped: String::new(),
+            language: String::new(),
         }
     }
 }
 
 impl Settings {
+    /// The language the interface is shown in: the user's choice, or Windows' own if ScreenVault has it.
+    pub fn interface_language(&self) -> &'static str {
+        match self.language.as_str() {
+            "fr" => "fr",
+            "en" => "en",
+            _ if windows_language().starts_with("fr") => "fr",
+            _ => "en",
+        }
+    }
+
     pub fn load(db: &Db, data_dir: &Path) -> Result<Self> {
         let json: Option<String> = db.read(|c| {
             Ok(c.query_row("SELECT value FROM settings WHERE key = 'app'", [], |r| r.get(0)).optional()?)
         })?;
         // Unknown or damaged settings fall back to defaults rather than blocking startup.
-        let mut s: Settings = json.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
+        let value: Option<serde_json::Value> = json.and_then(|j| serde_json::from_str(&j).ok());
+        let mut s: Settings = value.clone().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+        // Before there was a choice, the card could only be switched off: that stays so.
+        if let Some(v) = value.filter(|v| v.get("afterCapture").is_none()) {
+            if v.get("captureCard") == Some(&serde_json::Value::Bool(false)) {
+                s.after_capture = AfterCapture::Nothing;
+            }
+        }
         // Deliberately not the Pictures folder: it is often synced to a cloud service.
         if s.storage_dir.as_os_str().is_empty() {
             s.storage_dir = data_dir.join("Screenshots");
@@ -237,4 +268,18 @@ pub fn cloud_provider(dir: &Path) -> Option<&'static str> {
         "Google Drive" | "My Drive" => Some("Google Drive"),
         _ => None,
     })
+}
+
+/// The first language the user has chosen in Windows, such as "fr-fr", or empty.
+#[cfg(windows)]
+fn windows_language() -> String {
+    windows::Globalization::ApplicationLanguages::Languages()
+        .and_then(|list| list.GetAt(0))
+        .map(|tag| tag.to_string().to_ascii_lowercase())
+        .unwrap_or_default()
+}
+
+#[cfg(not(windows))]
+fn windows_language() -> String {
+    std::env::var("LANG").unwrap_or_default().to_ascii_lowercase()
 }

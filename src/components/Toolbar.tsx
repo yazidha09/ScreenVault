@@ -1,4 +1,5 @@
 import { open } from "@tauri-apps/plugin-dialog";
+import { t } from "../i18n";
 import { type RefObject, useEffect, useState } from "react";
 import { api, type CaptureMode, type Month, type Query, type Sort } from "../api";
 import { daysBefore, month, monthOfYear, number, startOfDay } from "../format";
@@ -62,8 +63,8 @@ interface Props {
 export async function pickAndImport(folder: boolean) {
   const picked = await open(
     folder
-      ? { directory: true, title: "Import a folder" }
-      : { multiple: true, title: "Import images", filters: [{ name: "Images", extensions: [...FORMATS, "jpeg", "tif"] }] },
+      ? { directory: true, title: t("Import a folder") }
+      : { multiple: true, title: t("Import images"), filters: [{ name: t("Images"), extensions: [...FORMATS, "jpeg", "tif"] }] },
   );
   const paths = picked === null ? [] : Array.isArray(picked) ? picked : [picked];
   if (paths.length) await attempt(api.import(paths));

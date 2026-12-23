@@ -1,9 +1,9 @@
 //! Capturing: hide our window, let the user pick, then do what they chose and confirm it.
 
-use crate::snip::{self, Card, Hud, HudButton, Mode, Picked, Rect, Shot, Source};
-use crate::{editor, record, scroll, show_window, window, windows_tool, Vault};
+use crate::snip::{self, Card, Hud, HudButton, Mode, Picked, Pin, Rect, Shot, Source, LARGEST_PICTURE};
+use crate::{editor, record, scroll, show_window, windows_tool, Vault};
 use screenvault_core::pipeline::{CaptureTag, CapturedFrom};
-use screenvault_core::settings::{CaptureTool, Settings, TagCaptures};
+use screenvault_core::settings::{AfterCapture, CaptureTool, Settings, TagCaptures};
 use screenvault_core::{animation, imaging, library, ocr, Error, Result};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::channel;
@@ -260,7 +260,7 @@ pub fn save(
     // A busy clipboard must not cost the user the picture.
     let copied = if copies { copy_picture(&shot) } else { Ok(()) };
     let size = format!("{} × {}", shot.width, shot.height);
-    let picture = settings.capture_card.then(|| miniature(&shot)).transpose()?;
+    let picture = miniature(&shot, settings.after_capture)?;
     let pixels = settings.copy_text_after_capture.then(|| shot.rgba.clone());
     let (width, height) = (shot.width, shot.height);
     let id = app.state::<Vault>().pipeline.add_image(shot.rgba, width, height, prefix, from.as_ref())?;
@@ -279,7 +279,7 @@ fn announce(
     mut body: String,
     note: Option<&str>,
     from: Option<CapturedFrom>,
-    picture: Option<Shot>,
+    mut picture: Option<Shot>,
     id: i64,
     from_window: bool,
 ) {
@@ -289,8 +289,15 @@ fn announce(
         if let Some(n) = note {
             let _ = app.emit("capture-note", n);
         }
-    } else if settings.open_after_capture {
-        window::show_item(app, id);
+    } else if let (AfterCapture::Pin, Some(picture)) = (settings.after_capture, &mut picture) {
+        let picture = std::mem::replace(picture, Shot { rgba: Vec::new(), width: 0, height: 0 });
+        if let Some(s) = &app.state::<Vault>().snipper {
+            s.pin(Pin { id, picture });
+        }
+        // What would otherwise be missed, such as the end of a recording at its limit.
+        if let Some(n) = note {
+            card(app, title, n, None, Some(id));
+        }
     } else if picture.is_some() || note.is_some() {
         if let Some(n) = note {
             body = format!("{body}\n{n}");
@@ -402,7 +409,7 @@ fn record_area(
     let from = captured_from(app, from);
     let id = vault.pipeline.add_recording(&file, length, from.as_ref())?;
     let path = library::locate(&vault.db, id)?.0;
-    let picture = imaging::decode(&path).and_then(|i| small_picture(i, settings.capture_card)).unwrap_or_default();
+    let picture = imaging::decode(&path).and_then(|i| small_picture(i, settings.after_capture)).unwrap_or_default();
     let size = std::fs::metadata(&path).map_or(0, |m| m.len()) as f64 / 1e6;
     let mut body = format!("{}, {size:.1} MB", clock((length as u64 + 500) / 1000));
     if settings.copy_image_after_capture && copy_file(&path).is_ok() {
@@ -450,24 +457,33 @@ pub fn copy_file(path: &std::path::Path) -> Result<()> {
     copy(|c| c.set().file_list(&[path]))
 }
 
-fn miniature(shot: &Shot) -> Result<Shot> {
+fn miniature(shot: &Shot, after: AfterCapture) -> Result<Option<Shot>> {
+    if after == AfterCapture::Nothing {
+        return Ok(None);
+    }
     let image = imaging::from_rgba(shot.rgba.clone(), shot.width, shot.height)?;
-    Ok(small_picture(image, true)?.expect("asked for"))
+    small_picture(image, after)
 }
 
-fn small_picture(image: screenvault_core::imaging::Picture, wanted: bool) -> Result<Option<Shot>> {
-    Ok(wanted.then(|| {
-        // Of very long pictures only the top, or nothing could be made out.
-        let image = image.crop_imm(0, 0, image.width(), image.height().min(image.width() * 2));
-        let small = image.thumbnail(324, 216).into_rgba8();
-        Shot { width: small.width(), height: small.height(), rgba: small.into_raw() }
-    }))
+/// The picture for the pin or the card shown after a capture.
+pub fn small_picture(image: screenvault_core::imaging::Picture, after: AfterCapture) -> Result<Option<Shot>> {
+    let (w, h) = match after {
+        AfterCapture::Pin => (LARGEST_PICTURE, LARGEST_PICTURE),
+        AfterCapture::Card => (324, 216),
+        AfterCapture::Nothing => return Ok(None),
+    };
+    // Of very long pictures only the top, or nothing could be made out.
+    let image = image.crop_imm(0, 0, image.width(), image.height().min(image.width() * 2));
+    let small = if image.width() <= w && image.height() <= h { image.into_rgba8() } else { image.thumbnail(w, h).into_rgba8() };
+    Ok(Some(Shot { width: small.width(), height: small.height(), rgba: small.into_raw() }))
 }
 
 /// Confirms something the user would otherwise not see, as another program is in front.
 pub fn card(app: &AppHandle, title: &str, body: &str, picture: Option<Shot>, opens: Option<i64>) {
     if let Some(s) = &app.state::<Vault>().snipper {
-        s.show(Card { title: title.into(), body: body.into(), picture, opens });
+        // Line by line: a line may be a program's name, which stays as it is.
+        let body = body.lines().map(|l| screenvault_core::i18n::tr(l).into_owned()).collect::<Vec<_>>().join("\n");
+        s.show(Card { title: title.into(), body, picture, opens });
     }
 }
 

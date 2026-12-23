@@ -23,6 +23,7 @@ Fast, free and private, for Windows. No account, nothing is uploaded.
 | **Fast and smooth** | The capture screen opens in about 0.04 seconds; the Windows snipping tool took 0.5 on the same laptop. Searching 100,000 screenshots by their text takes about 0.01 seconds. |
 | **Finds screenshots by their text** | Type a word you remember, such as a name, a price or an error message. Typing mistakes are fine. |
 | **Finds pictures by what they show** | Search for `red car` or `forest at night`, even if there is no text in the picture. Optional, see below. |
+| **Pins and pastes** | A screenshot stays pinned in the corner until you close it. `Alt+Shift+P` pastes one of your latest screenshots into any program. |
 | **Takes screenshots quickly** | Press one key, drag over what you want, let go. Or press it twice for the whole screen at once, or mark several parts in one go. It can take over your Print Screen key. |
 | **Draws and blurs** | Arrows, boxes, text and numbers. Hide private parts before the picture is even saved. |
 | **Hides private info in one click** | Finds e-mail addresses, phone numbers, card and bank numbers and passwords in a screenshot and blurs them. |
@@ -30,7 +31,8 @@ Fast, free and private, for Windows. No account, nothing is uploaded.
 | **Makes PDFs** | Select screenshots and turn them into one PDF, a picture per page. |
 | **Records the screen** | As a video with sound, or as a GIF. |
 | **Captures long pages** | Scrolls by itself and makes one long picture. |
-| **Copies text out of pictures** | And opens links, e-mail addresses and QR codes it finds in them. |
+| **Copies text out of pictures** | In English, French, Arabic, Russian, Chinese and more. And opens links, e-mail addresses and QR codes it finds in them. |
+| **Speaks French** | The whole app, if you like, and search that does not mind accents. |
 | **Stays out of the way** | Uses about 3 MB of memory while it waits next to the clock. |
 
 <table>
@@ -78,7 +80,7 @@ long picture.
 > **Why does Windows warn me?** Windows shows this for every new program whose maker has not paid for a signing
 > certificate. It does not mean that something bad was found. Only continue if you downloaded the file from
 > **github.com/yazidha09/ScreenVault**. To be completely sure, compare its fingerprint with the one on the download
-> page. In PowerShell: `Get-FileHash "$HOME\Downloads\ScreenVault_0.8.4_x64-setup.exe"`
+> page. In PowerShell: `Get-FileHash "$HOME\Downloads\ScreenVault_0.8.5_x64-setup.exe"`
 
 This is an early version. It works well on the computers it has been tested on, but you may find problems others have
 not. Please [tell me about them](https://github.com/yazidha09/ScreenVault/issues/new?template=bug_report.yml).
@@ -103,6 +105,7 @@ The most useful keys:
 | `Alt` `Shift` `D` | Capture a long page that scrolls |
 | `Alt` `Shift` `V` | Record the screen. Any of these keys stops the recording |
 | `Alt` `Shift` `F` | Find a screenshot without opening the window |
+| `Alt` `Shift` `P` | Paste one of your latest screenshots into the program you are in |
 
 All of them can be changed under Settings. The [full guide](docs/GUIDE.md) explains everything else.
 

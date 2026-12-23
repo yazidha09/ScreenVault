@@ -5,6 +5,7 @@
   "windows": [
     "main",
     "quick",
+    "paste",
     "editor"
   ],
   "permissions": [

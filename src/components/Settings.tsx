@@ -4,6 +4,7 @@ import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { api, type JobReport, type Labels, type PicturesState, type ProjectPage, type Settings as Values, type Stats } from "../api";
 import { bytes, number, plural } from "../format";
 import { ask, attempt, toast } from "../overlays";
+import { t } from "../i18n";
 import type { SettingsHook } from "../useSettings";
 import { Icon, type IconName } from "./Icon";
 import { Organize } from "./Organize";
@@ -32,7 +33,7 @@ interface Props {
 }
 
 async function pickFolder(title: string): Promise<string | null> {
-  const picked = await open({ directory: true, title });
+  const picked = await open({ directory: true, title: t(title) });
   return typeof picked === "string" ? picked : null;
 }
 
@@ -95,6 +96,13 @@ function General({ hook, s }: TabProps) {
   return (
     <>
       <Group title="Startup">
+        <Field name="Language" hint="The language of ScreenVault itself. Searching works in any language.">
+          <select value={s.language} onChange={(e) => save({ language: e.target.value })}>
+            <option value="">Automatic, like Windows</option>
+            <option value="en" translate="no">English</option>
+            <option value="fr" translate="no">Français</option>
+          </select>
+        </Field>
         <Field name="Open with" hint="The page shown when ScreenVault starts.">
           <select value={s.startPage} onChange={(e) => save({ startPage: e.target.value as Values["startPage"] })}>
             <option value="all">All screenshots</option>
@@ -162,23 +170,27 @@ function General({ hook, s }: TabProps) {
           on={s.editAfterCapture}
           set={(v) => save({ editAfterCapture: v })}
         />
-        <Toggle
-          name="Show a preview card"
-          hint="Appears briefly in the corner of the screen. Click it to open the screenshot."
-          on={s.captureCard}
-          set={(v) => save({ captureCard: v })}
-        />
+        <Field
+          name="Then show"
+          hint={
+            s.afterCapture === "pin"
+              ? "A small picture in the corner stays on top until you close it. Click it to open the screenshot here, drag it to move it, scroll to make it larger."
+              : s.afterCapture === "card"
+                ? "A small card appears in the corner for a moment. Click it to open the screenshot here."
+                : "Nothing appears. The screenshot is saved all the same."
+          }
+        >
+          <select value={s.afterCapture} onChange={(e) => save({ afterCapture: e.target.value as Values["afterCapture"] })}>
+            <option value="pin">A pin in the corner</option>
+            <option value="card">A card for a moment</option>
+            <option value="nothing">Nothing</option>
+          </select>
+        </Field>
         <Toggle
           name="Copy its text"
           hint="The text replaces the image on the clipboard. The image is still saved."
           on={s.copyTextAfterCapture}
           set={(v) => save({ copyTextAfterCapture: v })}
-        />
-        <Toggle
-          name="Open it in ScreenVault"
-          hint="Brings the window to the front after every capture."
-          on={s.openAfterCapture}
-          set={(v) => save({ openAfterCapture: v })}
         />
       </Group>
       <Group title="Screen recording">
@@ -468,7 +480,25 @@ function Storage({ hook, s }: TabProps) {
 function TextTab({ hook, s }: TabProps) {
   const { save } = hook;
   const [languages, setLanguages] = useState<{ tag: string; name: string }[]>([]);
-  useEffect(() => void attempt(api.ocrLanguages()).then((l) => l && setLanguages(l)), []);
+  const [addable, setAddable] = useState<{ tag: string; name: string }[]>([]);
+  const [adding, setAdding] = useState("");
+  const [chosen, setChosen] = useState("");
+  useEffect(() => {
+    void attempt(api.ocrLanguages()).then((l) => l && setLanguages(l));
+    void attempt(api.ocrAddable()).then((l) => l && setAddable(l));
+  }, []);
+  const add = async () => {
+    const language = addable.find((l) => l.tag === chosen);
+    if (!language) return;
+    setAdding(language.name);
+    const now = await attempt(api.addOcrLanguage(language.tag));
+    setAdding("");
+    if (!now) return;
+    setLanguages(now);
+    setChosen("");
+    void attempt(api.ocrAddable()).then((l) => l && setAddable(l));
+    toast(`Ready to read ${language.name}`, { detail: "New screenshots are read in it too. To find it in older ones, use Read all again below." });
+  };
   return (
     <>
       <Pictures hook={hook} s={s} />
@@ -479,16 +509,42 @@ function TextTab({ hook, s }: TabProps) {
           on={s.ocrEnabled}
           set={(v) => save({ ocrEnabled: v })}
         />
-        <Field name="Language" hint="More languages can be added in Windows settings.">
+        <Field
+          name="Read text in"
+          hint={
+            languages.length > 1
+              ? `Windows can read ${languages.map((l) => l.name).join(", ")}. Every line is read in the language that makes the most sense of it.`
+              : "Windows can only read one language here. Add another below to read text in it, such as French accents or Arabic, Russian or Chinese letters."
+          }
+        >
           <select value={s.ocrLanguage} disabled={!s.ocrEnabled} onChange={(e) => save({ ocrLanguage: e.target.value })}>
-            <option value="">Same as Windows</option>
+            <option value="">{languages.length > 1 ? "Every language below" : "Same as Windows"}</option>
             {languages.map((l) => (
+              <option key={l.tag} value={l.tag}>
+                Only {l.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field
+          name="Add a language"
+          hint={
+            adding
+              ? `Adding ${adding}. Windows asks for permission, then downloads it, which can take a minute.`
+              : "Comes from Windows Update, once. Windows asks for permission first."
+          }
+        >
+          <select value={chosen} disabled={!!adding || !s.ocrEnabled} onChange={(e) => setChosen(e.target.value)} aria-label="Language to add">
+            <option value="">Choose…</option>
+            {addable.map((l) => (
               <option key={l.tag} value={l.tag}>
                 {l.name}
               </option>
             ))}
           </select>
-          <button onClick={() => attempt(api.openLanguageSettings())}>Add language…</button>
+          <button disabled={!chosen || !!adding} onClick={() => void add()}>
+            {adding ? "Adding…" : "Add"}
+          </button>
         </Field>
         <Field name="Existing images" hint="Run recognition again, for example after changing the language.">
           <button

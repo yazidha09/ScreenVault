@@ -4,7 +4,7 @@
 //! most of the time it takes to start. Capturing, the tray and the shortcuts do without it. So none of
 //! these windows exists until it is opened, and each disappears a while after it was closed.
 
-use crate::{editor, quick, Vault};
+use crate::{editor, paste, quick, Vault};
 use screenvault_core::settings::Theme;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
@@ -62,6 +62,7 @@ pub fn get(app: &AppHandle, label: &str) -> tauri::Result<WebviewWindow> {
     let config = app.config().app.windows.first().expect("the main window is configured");
     let builder = match label {
         quick::LABEL => quick::describe(WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html#quick".into()))),
+        paste::LABEL => paste::describe(WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html#paste".into()))),
         editor::LABEL => editor::describe(WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html#editor".into()))),
         _ => WebviewWindowBuilder::from_config(app, config)?,
     };

@@ -14,6 +14,7 @@ import {
 import { bytes, clock, longDate } from "../format";
 import { attempt, toast } from "../overlays";
 import { Icon, type IconName } from "./Icon";
+import { Popover } from "./Popover";
 import { createLabel } from "./Sidebar";
 
 interface Props {
@@ -28,6 +29,21 @@ interface Props {
   /** Absent for what cannot be drawn on. */
   onDraw?: () => void;
   onLabelsChanged: () => void;
+}
+
+/** Pins a screenshot to the screen, as after a capture. */
+export async function pinItem(id: number) {
+  if ((await attempt(api.pinItem(id).then(() => true))) === true) {
+    toast("Pinned to the screen", { detail: "Click the pin to come back here. Drag it to move it, scroll to resize it, right-click to close it." });
+  }
+}
+
+/** Copies a lighter copy of a screenshot, to paste into a chat or an e-mail. */
+export async function copySmaller(id: number) {
+  const r = await attempt(api.copySmaller(id));
+  if (!r) return;
+  if (r.bytes >= r.before) toast("Copied", { detail: `It is already light: ${bytes(r.bytes)}.` });
+  else toast("Smaller copy copied", { detail: `${bytes(r.bytes)} instead of ${bytes(r.before)}, ${r.width} × ${r.height}. Paste it into a chat or an e-mail.` });
 }
 
 export function Preview({ item, labels, onClose, onStep, onZoom, onDelete, onRename, onFavorite, onDraw, onLabelsChanged }: Props) {
@@ -73,8 +89,27 @@ export function Preview({ item, labels, onClose, onStep, onZoom, onDelete, onRen
         {action("copy", isVideo(item) ? "Copy video file" : "Copy image", async () => {
           if ((await attempt(api.copyImage(id).then(() => true))) === true) toast(isVideo(item) ? "Video copied" : "Image copied");
         }, !d?.fileExists)}
-        {action("open", "Open in default app", () => void attempt(api.openFile(id)), !d?.fileExists)}
-        {action("folder", "Show in folder", () => void attempt(api.reveal(id)), !d?.fileExists)}
+        {action("pin", "Pin to screen", () => void pinItem(id), !d?.fileExists)}
+        <Popover label="More" button={<Icon name="more" />} className="icon">
+          {(close) => (
+            <div className="menu">
+              {!isVideo(item) && (
+                <button disabled={!d?.fileExists} onClick={() => (close(), void copySmaller(id))}>
+                  <Icon name="shrink" size={16} />
+                  Copy smaller
+                </button>
+              )}
+              <button disabled={!d?.fileExists} onClick={() => (close(), void attempt(api.openFile(id)))}>
+                <Icon name="open" size={16} />
+                Open in default app
+              </button>
+              <button disabled={!d?.fileExists} onClick={() => (close(), void attempt(api.reveal(id)))}>
+                <Icon name="folder" size={16} />
+                Show in folder
+              </button>
+            </div>
+          )}
+        </Popover>
         {action("trash", "Delete", () => onDelete(d?.managed ?? true))}
         {action("close", "Close preview", onClose)}
       </header>
@@ -289,7 +324,7 @@ function LabelPicker({ kind, all, chosen, id, onChanged }: PickerProps) {
       <h3>{kind === "collection" ? "Collections" : "Tags"}</h3>
       <div className="chips">
         {on.map((l) => (
-          <button key={l.id} className="chip" title={`Remove from ${l.name}`} onClick={() => assign(l.id, false)}>
+          <button key={l.id} className="chip" translate="no" title={`Remove from ${l.name}`} onClick={() => assign(l.id, false)}>
             {l.name}
             <Icon name="close" size={12} />
           </button>
@@ -308,11 +343,11 @@ function LabelPicker({ kind, all, chosen, id, onChanged }: PickerProps) {
             + Add
           </option>
           {off.map((l) => (
-            <option key={l.id} value={l.id}>
+            <option key={l.id} value={l.id} translate="no">
               {l.name}
             </option>
           ))}
-          <option value="new">New {kind}…</option>
+          <option value="new">{`New ${kind}…`}</option>
         </select>
       </div>
     </section>

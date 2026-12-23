@@ -1,4 +1,5 @@
 import { save } from "@tauri-apps/plugin-dialog";
+import { t } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import { api, type PageSize } from "../api";
 import { plural } from "../format";
@@ -24,8 +25,8 @@ export function PdfDialog({ ids, onClose }: { ids: number[]; onClose: () => void
   const make = async () => {
     localStorage.pdfPage = page;
     const path = await save({
-      title: "Save the PDF",
-      defaultPath: `Screenshots ${today()}.pdf`,
+      title: t("Save the PDF"),
+      defaultPath: t(`Screenshots ${today()}.pdf`),
       filters: [{ name: "PDF", extensions: ["pdf"] }],
     });
     if (!path) return;

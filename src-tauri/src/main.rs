@@ -8,6 +8,8 @@ mod media;
 mod print_screen;
 mod update;
 mod program;
+mod languages;
+mod paste;
 mod quick;
 mod record;
 mod scroll;
@@ -28,6 +30,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use screenvault_core::i18n::tr;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
@@ -93,6 +96,11 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let dir = data_dir(app)?;
     let db = Arc::new(Db::open(&dir.join("library.db"))?);
     let settings = Settings::load(&db, &dir)?;
+    screenvault_core::i18n::set_language(settings.interface_language());
+    if !settings.tour_done {
+        // A new library: its first collections get names in the language of the interface.
+        let _ = screenvault_core::organize::name_starting_collections(&db, settings.interface_language());
+    }
     let handle = app.clone();
     let sink = move |event: Event| {
         // Failing to notify only means the window is gone.
@@ -169,7 +177,7 @@ pub fn apply_theme(app: &AppHandle, theme: Theme) {
 type GlobalShortcut<'a> = (&'a str, fn(&AppHandle));
 
 /// Every shortcut that works in other programs, too.
-pub fn global_shortcuts(s: &Settings) -> [GlobalShortcut<'_>; 8] {
+pub fn global_shortcuts(s: &Settings) -> [GlobalShortcut<'_>; 9] {
     // One key cannot be registered twice.
     let extra = s.print_screen && s.capture_shortcut != print_screen::KEY;
     [
@@ -181,6 +189,7 @@ pub fn global_shortcuts(s: &Settings) -> [GlobalShortcut<'_>; 8] {
         (&s.record_shortcut, |app| capture::start(app, Mode::Video, false)),
         (&s.screen_shortcut, |app| capture::screen(app, false)),
         (&s.quick_shortcut, quick::toggle),
+        (&s.paste_shortcut, paste::toggle),
     ]
 }
 
@@ -242,16 +251,22 @@ pub fn apply_watched_folders(app: &AppHandle, folders: &[PathBuf]) {
     *vault.watch_problems.lock().unwrap() = problems;
 }
 
+/// The tray menu, in the language of the interface.
+pub fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let item = |id: &str, text: &str| MenuItem::with_id(app, id, tr(text), true, None::<&str>);
+    let open = item("open", "Open ScreenVault")?;
+    let shot = item("capture", "Capture screenshot")?;
+    let text = item("text", "Copy text from screen")?;
+    let record = item("record", "Start or stop recording")?;
+    let find = item("find", "Quick Find")?;
+    let leave = item("quit", "Quit")?;
+    Menu::with_items(app, &[&open, &find, &shot, &text, &record, &leave])
+}
+
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Open ScreenVault", true, None::<&str>)?;
-    let shot = MenuItem::with_id(app, "capture", "Capture screenshot", true, None::<&str>)?;
-    let text = MenuItem::with_id(app, "text", "Copy text from screen", true, None::<&str>)?;
-    let record = MenuItem::with_id(app, "record", "Start or stop recording", true, None::<&str>)?;
-    let find = MenuItem::with_id(app, "find", "Quick Find", true, None::<&str>)?;
-    let leave = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let mut tray = TrayIconBuilder::with_id("main")
         .tooltip("ScreenVault")
-        .menu(&Menu::with_items(app, &[&open, &find, &shot, &text, &record, &leave])?)
+        .menu(&tray_menu(app)?)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, e| match e.id.as_ref() {
             "open" => show_window(app),
@@ -344,8 +359,10 @@ fn main() {
         .on_window_event(|window, event| {
             let app = window.app_handle();
             let is_quick = window.label() == quick::LABEL;
+            let is_paste = window.label() == paste::LABEL;
             match event {
                 WindowEvent::Focused(false) if is_quick => quick::focus_lost(app),
+                WindowEvent::Focused(false) if is_paste => paste::focus_lost(app),
                 WindowEvent::CloseRequested { api, .. } => {
                     let in_tray = app.try_state::<Vault>().is_some_and(|v| v.pipeline.settings().keep_in_tray);
                     if window.label() == editor::LABEL {
@@ -355,7 +372,7 @@ fn main() {
                             true => drop(window.emit("editor-close", ())),
                             false => window::close(app, editor::LABEL),
                         }
-                    } else if is_quick || in_tray {
+                    } else if is_quick || is_paste || in_tray {
                         api.prevent_close();
                         window::close(app, window.label());
                     } else {
@@ -401,6 +418,10 @@ fn main() {
             commands::show_in_main,
             commands::take_opening,
             commands::hide_quick,
+            commands::hide_paste,
+            commands::ocr_addable,
+            commands::add_ocr_language,
+            commands::paste_pick,
             commands::toggle_quick,
             commands::set_favorite,
             commands::label_color,
@@ -420,6 +441,8 @@ fn main() {
             commands::paste_image,
             commands::copy_image,
             commands::copy_text,
+            commands::pin_item,
+            commands::copy_smaller,
             commands::reveal,
             commands::open_file,
             commands::get_settings,
@@ -435,7 +458,6 @@ fn main() {
             commands::export,
             commands::relocate,
             commands::ocr_languages,
-            commands::open_language_settings,
         ])
         .build(tauri::generate_context!());
     match app {

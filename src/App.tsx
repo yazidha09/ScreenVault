@@ -1,6 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
+import { t } from "./i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type ActionId, ACTIONS, actionFor, comboOf, keysFor } from "./actions";
 import {
@@ -22,7 +23,7 @@ import { Gallery } from "./components/Gallery";
 import { Icon, type IconName } from "./components/Icon";
 import { type Command, Palette, ShortcutHelp } from "./components/Palette";
 import { PdfDialog } from "./components/PdfDialog";
-import { Lightbox, Preview } from "./components/Preview";
+import { copySmaller, Lightbox, pinItem, Preview } from "./components/Preview";
 import { reportJob, Settings, SIZES, type Tab, THEMES } from "./components/Settings";
 import { createLabel, Sidebar, type View } from "./components/Sidebar";
 import { Thanks } from "./components/Thanks";
@@ -75,6 +76,8 @@ const ACTION_ICONS: Partial<Record<ActionId, IconName>> = {
   favorite: "star",
   copyImage: "copy",
   copyText: "text",
+  copySmaller: "shrink",
+  pinItem: "pin",
   openFile: "open",
   reveal: "folder",
   rename: "edit",
@@ -341,7 +344,7 @@ export function App() {
   };
 
   const exportSelected = async () => {
-    const folder = await open({ directory: true, title: "Export to folder" });
+    const folder = await open({ directory: true, title: t("Export to folder") });
     if (typeof folder !== "string") return;
     const report = await attempt(api.export([...selected], folder));
     reportJob(report, `${plural(report?.done ?? 0, "image")} exported`);
@@ -456,6 +459,8 @@ export function App() {
         }
       : undefined,
     copyText: has ? copyText : undefined,
+    copySmaller: one && !isVideo(one) ? () => copySmaller(one.id) : undefined,
+    pinItem: one && (() => pinItem(one.id)),
     openFile: one && (() => attempt(api.openFile(one.id))),
     reveal: one && (() => attempt(api.reveal(one.id))),
     rename: one && rename,
@@ -651,11 +656,11 @@ export function App() {
                     {kind === "collection" ? "Add to collection" : "Add tag"}
                   </option>
                   {(kind === "collection" ? labels.collections : labels.tags).map((l) => (
-                    <option key={l.id} value={l.id}>
+                    <option key={l.id} value={l.id} translate="no">
                       {l.name}
                     </option>
                   ))}
-                  <option value="new">New {kind}…</option>
+                  <option value="new">{`New ${kind}…`}</option>
                 </select>
               ))}
               <button onClick={exportSelected}>
@@ -714,6 +719,7 @@ export function App() {
             [s?.captureShortcut ?? "", "Capture screenshot"],
             [s?.printScreen ? "Print Screen" : "", "Capture screenshot"],
             [s?.quickShortcut ?? "", "Quick Find"],
+            [s?.pasteShortcut ?? "", "Paste one of your latest screenshots"],
             [s?.textShortcut ?? "", "Copy text from screen"],
             [s?.editShortcut ?? "", "Capture and draw"],
             [s?.scrollShortcut ?? "", "Capture a scrolling page"],

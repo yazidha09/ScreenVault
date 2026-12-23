@@ -5,7 +5,12 @@ Everything ScreenVault can do. For a start, the [first steps](../README.md#first
 ## Taking screenshots
 
 Press **Print Screen** (if you let ScreenVault use it) or `Alt+Shift+S`. The screen stands still: drag over an area, or
-click a window. The picture is saved and copied, and a small card in the corner confirms it. Click the card to open it.
+click a window. The picture is saved and copied, and a small picture of it is pinned in the corner of the screen.
+
+**Pins** stay above everything until you close them: click one to open the screenshot in ScreenVault, drag it anywhere,
+turn the mouse wheel over it to make it larger or smaller, and close it with its cross or a right click. New ones stack
+up from the corner. Any screenshot can be pinned from its preview (the pin button), or with `P`. Under Settings,
+Capture, "Then show" chooses a pin, a small card that goes away by itself, or nothing.
 
 While you choose, the bar at the top, or a key, decides what happens with the area:
 
@@ -87,6 +92,17 @@ screenshots are then studied in the background. Try `red car`, `forest at night`
 
 **Quick Find:** `Alt+Shift+F` opens a small search window over any program. `Enter` copies the picture, `Ctrl+Enter` its
 text, `Shift+Enter` opens it.
+
+**Paste a screenshot:** `Alt+Shift+P` shows your 10 latest screenshots next to the pointer. Click one, or press `1` to `0`,
+and it is pasted into the program you were in. With `Shift` it is only copied. Programs running as administrator do not
+accept the paste from ScreenVault; there, press `Ctrl+V` yourself.
+
+**Copy smaller:** in the preview, the "…" button has **Copy smaller**: a lighter copy, at most 1600 pixels wide, as JPEG or
+PNG, whichever is lighter. It is copied as a file, to paste into a chat or an e-mail. The screenshot stays as it is.
+
+**Other languages:** search ignores accents, so `ete` finds "été". Picture search understands everyday French words when
+ScreenVault is in French. To read text in other alphabets, go to Settings, Text and pictures, **Add a language**: Windows
+asks for permission and downloads it once. Then **Read all again** reads older screenshots in it too.
 
 ## Using what is in a picture
 

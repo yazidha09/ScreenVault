@@ -1,6 +1,8 @@
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type Settings, type SettingsView } from "./api";
+import { followLanguage } from "./i18n";
 import { attempt } from "./overlays";
 
 /** Last known settings, so the first frame already has the right colours and start page. */
@@ -31,6 +33,12 @@ export function applyLook(s: Partial<Settings>) {
   if (/^#[0-9a-f]{6}$/i.test(canvas)) void api.paintFrame(canvas).catch(() => {});
 }
 
+/** For the small windows: their look, and the language of the main one. */
+export function applyView(v: SettingsView) {
+  applyLook(v.settings);
+  followLanguage(v.interfaceLanguage);
+}
+
 export function useSettings() {
   const [view, setView] = useState<SettingsView | null>(null);
   const latest = useRef(view);
@@ -40,12 +48,16 @@ export function useSettings() {
 
   const show = useCallback((v: SettingsView) => {
     latest.current = v;
+    followLanguage(v.interfaceLanguage);
     setView(v);
     localStorage.settings = JSON.stringify(v.settings);
   }, []);
 
   useEffect(() => {
     void attempt(api.settings()).then((v) => v && show(v));
+    // Changed elsewhere, such as in another window: the language, for one, applies everywhere.
+    const changed = listen<SettingsView>("settings-changed", (e) => show(e.payload));
+    return () => void changed.then((off) => off());
   }, [show]);
 
   const s = view?.settings;

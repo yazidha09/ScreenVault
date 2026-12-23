@@ -8,6 +8,7 @@ mod gdi;
 mod geometry;
 mod hud;
 mod overlay;
+mod pin;
 pub mod screen;
 pub mod sound;
 
@@ -15,6 +16,7 @@ pub use gdi::Canvas;
 use gdi::{Font, Wide};
 pub use geometry::Rect;
 pub use hud::Hud;
+pub use pin::{Pin, LARGEST_PICTURE};
 use hud::HudView;
 use overlay::{Monitor, Overlay, Window};
 use screenvault_core::Error;
@@ -100,6 +102,7 @@ pub struct Card {
 enum Work {
     Pick { mode: Mode, accent: u32, reply: Sender<Picked> },
     Card(Card),
+    Pin(Pin),
     ShowHud { hud: Hud, clicks: Sender<HudButton> },
     HudText(String),
     /// The end has been asked for; the panel only waits for the file.
@@ -138,6 +141,7 @@ impl Snipper {
                     last: None,
                     shown: None,
                     hud: None,
+                    pins: Vec::new(),
                 }));
                 let _ = ready.send(Ok(window.0 as isize));
                 message_loop();
@@ -167,6 +171,11 @@ impl Snipper {
 
     pub fn show(&self, card: Card) {
         self.send(Work::Card(card));
+    }
+
+    /// Pins a screenshot to the screen until the user closes it.
+    pub fn pin(&self, pin: Pin) {
+        self.send(Work::Pin(pin));
     }
 
     /// Shows the border and panel of something that is in progress; buttons arrive in `clicks`.
@@ -279,6 +288,8 @@ struct State {
     last: Option<Rect>,
     shown: Option<CardView>,
     hud: Option<(HudView, Sender<HudButton>)>,
+    /// Oldest first.
+    pins: Vec<pin::PinView>,
 }
 
 thread_local! {
@@ -332,6 +343,7 @@ fn create_windows() -> Result<[HWND; 4]> {
             set_dwm_flag(w, DWMWA_TRANSITIONS_FORCEDISABLED, true);
             hud::hide_from_captures(w);
         }
+        pin::register()?;
         Ok([window, card, border, panel])
     }
 }
@@ -351,6 +363,7 @@ impl State {
         while let Ok(work) = self.inbox.try_recv() {
             match work {
                 Work::Card(card) => self.show_card(card),
+                Work::Pin(p) => self.add_pin(p),
                 Work::Pick { reply, .. } if self.pick.is_some() => drop(reply.send(Picked::Cancelled)),
                 Work::ShowHud { hud, clicks } => self.show_hud(hud, clicks),
                 Work::HudText(text) => {
@@ -675,7 +688,9 @@ impl State {
             let work = info.rcWork;
             self.shown = Some(CardView { canvas, opens: card.opens, alpha: 255 });
             let _ = SetLayeredWindowAttributes(self.card, Default::default(), 255, LWA_ALPHA);
-            let (x, y) = (work.right - w - px(16.0), work.bottom - h - px(16.0));
+            // Beside the pins in the corner, not over the newest one.
+            let right = self.left_of_pins(&work.into()).map_or(work.right - px(16.0), |left| left - px(12.0));
+            let (x, y) = (right - w, work.bottom - h - px(16.0));
             let _ = SetWindowPos(self.card, Some(HWND_TOPMOST), x, y, w, h, SWP_SHOWWINDOW | SWP_NOACTIVATE);
             let _ = InvalidateRect(Some(self.card), None, false);
             SetTimer(Some(self.card), TIMER, CARD_VISIBLE_MS, None);

@@ -28,7 +28,7 @@ pub fn toggle(app: &AppHandle) {
 
 pub fn describe(builder: WebviewWindowBuilder<'_, Wry, AppHandle>) -> WebviewWindowBuilder<'_, Wry, AppHandle> {
     builder
-        .title("Quick Find")
+        .title(screenvault_core::i18n::tr("Quick Find"))
         .inner_size(680.0, 500.0)
         .resizable(false)
         .decorations(false)

@@ -174,3 +174,30 @@ pub(crate) fn assign_in(tx: &Transaction, kind: Kind, label: i64, shots: &[i64],
     }
     Ok(())
 }
+
+/// Gives the collections every library starts with names in the language of the interface. Only on the
+/// first start, and only those that are still empty and keep their first name.
+pub fn name_starting_collections(db: &Db, language: &str) -> Result<()> {
+    const FRENCH: [(&str, &str); 6] = [
+        ("Programming", "Programmation"),
+        ("University", "Université"),
+        ("Gaming", "Jeux"),
+        ("Work", "Travail"),
+        ("Personal", "Personnel"),
+        ("Purchases", "Achats"),
+    ];
+    if language != "fr" {
+        return Ok(());
+    }
+    db.write(|tx| {
+        for (en, fr) in FRENCH {
+            tx.execute(
+                "UPDATE collections SET name = ?2 WHERE name = ?1
+                   AND id NOT IN (SELECT collection_id FROM screenshot_collections)
+                   AND NOT EXISTS (SELECT 1 FROM collections WHERE name = ?2)",
+                [en, fr],
+            )?;
+        }
+        Ok(())
+    })
+}
