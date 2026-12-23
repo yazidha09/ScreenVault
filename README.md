@@ -44,6 +44,22 @@ Fast, free and private, for Windows. No account, nothing is uploaded.
 </tr>
 </table>
 
+## See it in action
+
+**Find a screenshot by what is written in it, even with typos.** "wifi pasword", "tokio" and "cookeis" still find the
+right picture.
+
+<img src="docs/images/search.gif" width="820" alt="Typing wifi pasword, tokio and cookeis finds the Wi-Fi note, the flight to Tokyo and the cookie recipe">
+
+**Several parts in one go.** Hold Ctrl and drag over each message, press Enter, and keep them as one picture.
+
+<img src="docs/images/several-parts.gif" width="820" alt="Three chat messages marked with Ctrl and saved as one picture">
+
+**A whole page that scrolls.** Pick "Scrolling page", click the page, and ScreenVault scrolls it and saves it as one
+long picture.
+
+<img src="docs/images/scrolling-page.gif" width="820" alt="A long web page scrolled through and saved as one long picture">
+
 ## Before you install
 
 **You need**
