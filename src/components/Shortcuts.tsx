@@ -79,6 +79,9 @@ export function Shortcuts({ hook, s }: { hook: SettingsHook; s: Settings }) {
         <Field name="Capture screenshot" hint={s.printScreen ? "Select an area to save it. The Print Screen key does the same." : "Select an area to save it."}>
           <GlobalShortcut value={s.captureShortcut} onChange={(v) => save({ captureShortcut: v })} />
         </Field>
+        <Field name="Whole screen, at once" hint="Saves the screen the pointer is on, with nothing in between. Pressing the screenshot key twice does the same.">
+          <GlobalShortcut value={s.screenShortcut} onChange={(v) => save({ screenShortcut: v })} />
+        </Field>
         <Field name="Quick Find" hint="Find and copy a screenshot without leaving what you are doing.">
           <GlobalShortcut value={s.quickShortcut} onChange={(v) => save({ quickShortcut: v })} />
         </Field>

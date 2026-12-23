@@ -272,8 +272,12 @@ GitHub release (the address is in `tauri.conf.json`), over HTTPS only. Nothing e
 
 A new version is installed only if the user says so, and only if the installer's minisign signature matches the public
 key built into ScreenVault. `requireSignedVersion` also makes the signature name the announced version, so an old,
-genuinely signed installer cannot be passed off as a new one; and an older or equal version is never offered. Notes from
-the release are shown as plain text. Updating is refused while something is recorded or saved; a picture in the editor
+genuinely signed installer cannot be passed off as a new one; and an older or equal version is never offered.
+
+The offer is a "What's new" window (`Update.tsx`). `release.mjs` puts the CHANGELOG entries of the last few versions
+into `latest.json`, each under a line `Version x.y.z`, and `whatsNew.ts` keeps those after the installed version, so a
+skipped version is not missed. The notes come from the internet and are only shown as text, never as HTML. While the
+update installs, the notes are kept in `localStorage`; the new version shows them once and removes them. Updating is refused while something is recorded or saved; a picture in the editor
 is kept, as when quitting. The Print Screen key is given back just before the installer starts, and taken again by the
 new version.
 
@@ -296,6 +300,24 @@ the web view, so a page that went wrong still could not send anything.
 - No keyboard hooks: shortcuts are registered with Windows, and the clipboard is read only on request.
 - `npm audit` and `cargo audit`: no known vulnerabilities (20 December 2026). `cargo audit` names four crates as no
   longer maintained: `chrono`, and three that are only used on Linux.
+
+## Private info and PDFs
+
+"Hide private info" reads the picture in the editor with the same Windows recognizer as search, but keeps where each
+word is (`ocr::OcrEngine::words`). `private.rs` joins the words of a line, looks for e-mail addresses, phone numbers,
+card numbers (checked with the Luhn digit), IBANs (checked with their two check digits), IPv4 addresses, values after
+"password:", "token=" and similar, and long letter-and-digit keys; each match becomes the area of the words it covers.
+The editor turns them into ordinary blurs, one undo step. Dates, times, prices and version numbers are left alone
+(tests in `private.rs`). The recognizer skips some lines, such as long runs of the same digit, so the user is told to
+look over the result.
+
+"Make it pretty" happens in the editor window (`src/editor/frame.ts`): the flattened picture is drawn on a gradient
+canvas with padding, a rounded clip and a shadow. Space and corners grow with the shorter side of the picture.
+
+`pdf.rs` writes PDF 1.4 by hand: an image object, a content stream and a page per picture, and the cross-reference
+table. JPEG files are embedded as they are (DCTDecode), other pictures as zlib-compressed RGB on white (FlateDecode),
+so nothing is lost. A4 and Letter pages turn for wide pictures, and pictures much taller than wide are cut into page
+high slices. The file is written next to the target and renamed when complete.
 
 ## Duplicates
 

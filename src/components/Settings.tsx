@@ -619,7 +619,7 @@ function About({ version, onTour, s, save }: { version: string; onTour: () => vo
     setLooking(true);
     const found = await attempt(api.updateCheck(true));
     setLooking(false);
-    if (found === null) toast(`ScreenVault ${version} is the newest version.`); // otherwise it is offered in the corner
+    if (found === null) toast(`ScreenVault ${version} is the newest version.`); // otherwise it is offered with what is new
   };
   return (
     <>

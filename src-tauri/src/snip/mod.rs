@@ -70,6 +70,7 @@ pub enum HudButton {
 }
 
 /// The window a picture shows.
+#[derive(Clone)]
 pub struct Source {
     pub title: String,
     pub program: String,
@@ -81,6 +82,8 @@ pub enum Picked {
     Area { area: Rect, mode: Mode, from: Option<Source> },
     /// `#RRGGBB`
     Color(String),
+    /// Several parts marked with Ctrl, in order; `together`: joined into one picture.
+    Parts { parts: Vec<(Shot, Option<Source>)>, together: bool },
     Cancelled,
 }
 
@@ -104,6 +107,10 @@ enum Work {
     /// How far the saving is.
     HudProgress(String),
     HideHud,
+    /// The same key again while the capture screen is open: the whole screen under the pointer.
+    TakeScreen,
+    /// The screen under the pointer, at once, with nothing shown.
+    Grab(Sender<Option<(Shot, Option<Source>)>>),
 }
 
 /// Handle to the capture thread.
@@ -181,6 +188,53 @@ impl Snipper {
 
     pub fn hide_hud(&self) {
         self.send(Work::HideHud);
+    }
+
+    /// While the capture screen is open: takes the whole screen under the pointer, as `F` does.
+    pub fn take_screen(&self) {
+        self.send(Work::TakeScreen);
+    }
+
+    /// The screen under the pointer, and the window in front. Blocks until it is taken.
+    pub fn grab_screen(&self) -> Option<(Shot, Option<Source>)> {
+        let (reply, result) = channel();
+        self.send(Work::Grab(reply));
+        result.recv().ok().flatten()
+    }
+}
+
+/// Copies the screen the pointer is on, and names the window in front, for tagging.
+fn grab_screen() -> Result<(Shot, Option<Source>)> {
+    // SAFETY: plain queries and a copy into a canvas of our own, which frees itself.
+    unsafe {
+        let mut p = POINT::default();
+        GetCursorPos(&mut p)?;
+        let monitor = MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST);
+        let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        GetMonitorInfoW(monitor, &mut info).ok()?;
+        let area = Rect::from(info.rcMonitor);
+        let (w, h) = (area.width(), area.height());
+        let canvas = gdi::Canvas::new(w, h)?;
+        let screen = GetDC(None);
+        let copied = BitBlt(canvas.dc, 0, 0, w, h, Some(screen), area.left, area.top, SRCCOPY);
+        ReleaseDC(None, screen);
+        copied?;
+        let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+        for p in canvas.pixels() {
+            let [b, g, r, _] = p.to_le_bytes();
+            rgba.extend_from_slice(&[r, g, b, 255]);
+        }
+        let front = GetForegroundWindow();
+        let mut title = [0u16; 512];
+        let n = GetWindowTextW(front, &mut title) as usize;
+        let title = String::from_utf16_lossy(&title[..n]);
+        // Taken from ScreenVault's own menu, its window is still in front: that is not what was captured.
+        let mut owner = 0;
+        GetWindowThreadProcessId(front, Some(&mut owner));
+        let ours = owner == windows::Win32::System::Threading::GetCurrentProcessId();
+        let source = (!front.is_invalid() && !title.is_empty() && !ours)
+            .then(|| Source { program: crate::program::name_of(front, &title), title });
+        Ok((Shot { rgba, width: w as u32, height: h as u32 }, source))
     }
 }
 
@@ -308,6 +362,17 @@ impl State {
                 Work::HudSaving => self.hud_saving(None),
                 Work::HudProgress(text) => self.hud_saving(Some(text)),
                 Work::HideHud => self.hide_hud(),
+                Work::TakeScreen => {
+                    let screen = self.pick.as_ref().filter(|p| matches!(p.overlay.mode, Mode::Image | Mode::Edit));
+                    if let Some(area) = screen.map(|p| p.overlay.screen()) {
+                        self.take(area);
+                    }
+                }
+                Work::Grab(reply) => {
+                    self.hide_card(); // it must not appear in the picture
+                    let taken = grab_screen().inspect_err(|e| eprintln!("screen capture failed: {}", e.message()));
+                    let _ = reply.send(taken.ok());
+                }
                 Work::Pick { mode, accent, reply } => {
                     self.hide_card(); // it must not appear in the picture
                     if let Err(e) = self.begin(mode, accent, reply) {
@@ -447,10 +512,74 @@ impl State {
         });
     }
 
+    /// Adds a part to those marked with Ctrl. `last`: it is the last one, so ask how to save them.
+    fn mark(&mut self, area: Rect, last: bool) {
+        let Some(pick) = &mut self.pick else { return };
+        pick.overlay.release_drag();
+        if area.width() > 2 && area.height() > 2 {
+            pick.overlay.marked.push(area);
+        }
+        pick.overlay.choosing = last && !pick.overlay.marked.is_empty();
+        // SAFETY: lets go of the pointer taken when the button went down.
+        let _ = unsafe { ReleaseCapture() };
+        self.refresh(true);
+    }
+
+    /// Captures every marked part at once.
+    fn take_parts(&mut self, together: bool) {
+        let Some(pick) = &self.pick else { return };
+        let marked = pick.overlay.marked.clone();
+        if marked.is_empty() {
+            return;
+        }
+        self.last = marked.last().map(|a| a.offset(pick.origin.0, pick.origin.1));
+        self.finish(|p| {
+            let parts = marked
+                .iter()
+                .map(|area| {
+                    let (rgba, width, height) = p.overlay.crop(area);
+                    let from = p.overlay.subject(area).map(|w| Source {
+                        title: w.title.clone(),
+                        program: crate::program::name_of(HWND(w.handle as *mut _), &w.title),
+                    });
+                    (Shot { rgba, width, height }, from)
+                })
+                .collect();
+            Picked::Parts { parts, together }
+        });
+    }
+
     fn key_down(&mut self, key: VIRTUAL_KEY) {
         let last = self.last;
         let Some(pick) = &mut self.pick else { return };
         let o = &mut pick.overlay;
+        if o.choosing {
+            match key {
+                VK_RETURN | VK_O | VK_1 => self.take_parts(true),
+                VK_S | VK_2 => self.take_parts(false),
+                VK_ESCAPE | VK_BACK => {
+                    o.choosing = false;
+                    self.refresh(true);
+                }
+                _ => {}
+            }
+            return;
+        }
+        if !o.marked.is_empty() {
+            match key {
+                VK_RETURN => {
+                    o.choosing = true;
+                    self.refresh(true);
+                    return;
+                }
+                VK_BACK => {
+                    o.marked.pop();
+                    self.refresh(true);
+                    return;
+                }
+                _ => {}
+            }
+        }
         match key {
             VK_ESCAPE => self.cancel(),
             VK_SPACE => o.moving = true,
@@ -458,7 +587,8 @@ impl State {
                 let area = o.selection();
                 self.take(area);
             }
-            VK_F => {
+            // Print Screen again, if Windows passes it on: the whole screen, like the shortcut twice.
+            VK_F | VK_SNAPSHOT => {
                 let area = o.screen();
                 self.take(area);
             }
@@ -614,6 +744,13 @@ extern "system" fn overlay_proc(window: HWND, msg: u32, w: WPARAM, l: LPARAM) ->
             }
         }),
         WM_LBUTTONDOWN => with_state(|s| {
+            if let Some(p) = s.pick.as_mut().filter(|p| p.overlay.choosing) {
+                p.overlay.point_at(point(l));
+                if let Some(together) = p.overlay.choice_at() {
+                    s.take_parts(together);
+                }
+                return;
+            }
             if let Some(p) = &mut s.pick {
                 p.overlay.point_at(point(l));
                 let bar_changed = p.overlay.press();
@@ -629,7 +766,15 @@ extern "system" fn overlay_proc(window: HWND, msg: u32, w: WPARAM, l: LPARAM) ->
                 p.overlay.point_at(point(l));
                 p.overlay.selection()
             });
-            if let Some(area) = area {
+            let Some(area) = area else { return };
+            // With Ctrl, the part is marked and more can follow. Without, the last one is added.
+            // The message says which keys were down when the button went up.
+            const MK_CONTROL: usize = 0x0008; // in the button messages' key flags
+            let ctrl = w.0 & MK_CONTROL != 0;
+            let marking = s.pick.as_ref().is_some_and(|p| p.overlay.mode == Mode::Image && (ctrl || !p.overlay.marked.is_empty()));
+            if marking {
+                s.mark(area, !ctrl);
+            } else {
                 s.take(area);
             }
         }),

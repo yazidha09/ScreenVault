@@ -43,10 +43,10 @@ static BARE: LazyLock<Regex> = LazyLock::new(|| {
     let path = r"(?::\d{2,5})?(?:/[^\s<>\x22“”|]*)?";
     Regex::new(&format!(r"(?i)\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:{ENDINGS})\b{path}")).expect("valid pattern")
 });
-static EMAIL: LazyLock<Regex> = LazyLock::new(|| {
+pub(crate) static EMAIL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\b[a-z0-9][a-z0-9._%+-]*\s?@\s?(?:[a-z0-9-]+\.)+[a-z]{2,24}\b").expect("valid pattern")
 });
-static PHONE: LazyLock<Regex> = LazyLock::new(|| {
+pub(crate) static PHONE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?x)
         \+\d{1,3}(?:[\s.\-]?\(?\d{1,4}\)?){2,6}        # +216 71 234 567

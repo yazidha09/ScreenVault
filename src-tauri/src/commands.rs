@@ -9,7 +9,7 @@ use screenvault_core::pipeline::{Origin, Progress};
 use screenvault_core::search::{Cursor, Page, Query};
 use screenvault_core::settings::{cloud_provider, Settings};
 use screenvault_core::saved::{self, SavedSearch};
-use screenvault_core::{backup as bk, duplicates as dup, facts, library, ocr, rules as rl, Error, Result as CoreResult};
+use screenvault_core::{backup as bk, duplicates as dup, facts, library, ocr, pdf, rules as rl, Error, Result as CoreResult};
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering::Relaxed;
@@ -243,6 +243,9 @@ pub async fn import(app: AppHandle, paths: Vec<PathBuf>) -> Result<()> {
 
 #[tauri::command]
 pub fn capture(app: AppHandle, mode: String) {
+    if mode == "screen" {
+        return cap::screen(&app, true);
+    }
     let mode = match mode.as_str() {
         "edit" => Mode::Edit,
         "text" => Mode::Text,
@@ -296,6 +299,12 @@ pub async fn editor_save(app: AppHandle, request: tauri::ipc::Request<'_>) -> Re
 pub async fn editor_copy(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<()> {
     let shot = received(&request).map_err(|e| e.to_string())?;
     run(app, move |_, _| cap::copy_picture(&shot)).await
+}
+
+/// Private details in the picture being edited, for blurring them.
+#[tauri::command]
+pub async fn editor_private(app: AppHandle) -> Result<Vec<screenvault_core::private::Spot>> {
+    run(app, |_, v| editor::private_spots(v)).await
 }
 
 #[tauri::command]
@@ -641,6 +650,14 @@ pub async fn restore(app: AppHandle, folder: PathBuf) -> Result<bk::Report> {
 #[tauri::command]
 pub async fn export(app: AppHandle, ids: Vec<i64>, folder: PathBuf) -> Result<bk::Report> {
     run(app, move |app, v| bk::export(&v.db, &ids, &folder, &reporter(app, "Exporting"))).await
+}
+
+/// Puts screenshots into one PDF file, in the order given.
+#[tauri::command]
+pub async fn make_pdf(app: AppHandle, ids: Vec<i64>, path: PathBuf, page: pdf::PageSize) -> Result<bk::Report> {
+    // Only ever a PDF, whatever name came back from the dialog.
+    let path = if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) { path } else { path.with_extension("pdf") };
+    run(app, move |app, v| pdf::make(&v.db, &ids, &path, page, &reporter(app, "Making the PDF"))).await
 }
 
 /// Moves existing images into the current storage folder.

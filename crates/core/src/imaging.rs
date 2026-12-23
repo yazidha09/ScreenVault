@@ -197,8 +197,43 @@ fn gradient_hash(img: &image::GrayImage) -> u64 {
     hash
 }
 
+/// Puts pictures one under the other, in order, each centred, with `gap` pixels of `background`
+/// between them. Pictures are RGBA; so is the result.
+pub fn stack(parts: &[(Vec<u8>, u32, u32)], gap: u32, background: [u8; 4]) -> (Vec<u8>, u32, u32) {
+    let width = parts.iter().map(|p| p.1).max().unwrap_or(0);
+    let height = parts.iter().map(|p| p.2).sum::<u32>() + gap * (parts.len() as u32).saturating_sub(1);
+    let mut out = background.repeat((width * height) as usize);
+    let mut top = 0;
+    for (rgba, w, h) in parts {
+        let left = (width - w) / 2;
+        for row in 0..*h {
+            let from = (row * w * 4) as usize;
+            let to = (((top + row) * width + left) * 4) as usize;
+            out[to..to + (*w * 4) as usize].copy_from_slice(&rgba[from..from + (*w * 4) as usize]);
+        }
+        top += h + gap;
+    }
+    (out, width, height)
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn stacks_parts_in_order_centred_with_gaps() {
+        let red = ([255, 0, 0, 255].repeat(4 * 2), 4, 2);
+        let blue = ([0, 0, 255, 255].repeat(2 * 3), 2, 3);
+        let (rgba, w, h) = super::stack(&[red, blue], 1, [9, 9, 9, 255]);
+        assert_eq!((w, h), (4, 2 + 1 + 3));
+        let at = |x: u32, y: u32| &rgba[((y * w + x) * 4) as usize..][..4];
+        assert_eq!(at(0, 0), [255, 0, 0, 255]);
+        assert_eq!(at(3, 1), [255, 0, 0, 255]);
+        assert_eq!(at(0, 2), [9, 9, 9, 255], "the gap");
+        assert_eq!(at(0, 3), [9, 9, 9, 255], "beside the narrower part");
+        assert_eq!(at(1, 3), [0, 0, 255, 255], "centred");
+        assert_eq!(at(2, 5), [0, 0, 255, 255]);
+        assert_eq!(super::stack(&[], 8, [0; 4]), (vec![], 0, 0));
+    }
+
     use super::*;
 
     fn scene(seed: u32) -> DynamicImage {

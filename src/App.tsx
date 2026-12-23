@@ -21,6 +21,7 @@ import { Empty, NoMatches } from "./components/Empty";
 import { Gallery } from "./components/Gallery";
 import { Icon, type IconName } from "./components/Icon";
 import { type Command, Palette, ShortcutHelp } from "./components/Palette";
+import { PdfDialog } from "./components/PdfDialog";
 import { Lightbox, Preview } from "./components/Preview";
 import { reportJob, Settings, SIZES, type Tab, THEMES } from "./components/Settings";
 import { createLabel, Sidebar, type View } from "./components/Sidebar";
@@ -60,6 +61,7 @@ const ACTION_ICONS: Partial<Record<ActionId, IconName>> = {
   captureText: "text",
   captureEdit: "edit",
   captureScroll: "scroll",
+  captureScreen: "image",
   recordVideo: "video",
   recordGif: "image",
   draw: "edit",
@@ -110,6 +112,8 @@ export function App() {
   const [dropping, setDropping] = useState(false);
   const [touring, setTouring] = useState(false);
   const [overlay, setOverlay] = useState<"palette" | "help" | null>(null);
+  /** Screenshots to put into a PDF, in the order shown. */
+  const [pdf, setPdf] = useState<number[] | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const browsing = view.page !== "duplicates" && view.page !== "settings";
@@ -343,6 +347,12 @@ export function App() {
     reportJob(report, `${plural(report?.done ?? 0, "image")} exported`);
   };
 
+  const makePdf = () => {
+    const shown = new Map(items.map((item, i) => [item.id, i]));
+    const at = (id: number) => shown.get(id) ?? Number.MAX_SAFE_INTEGER;
+    setPdf([...selected].sort((a, b) => at(a) - at(b)));
+  };
+
   const copyText = async () => {
     const details = await attempt(Promise.all(targets.slice(0, 100).map(api.detail)));
     const found = details?.map((d) => d.ocrText?.trim()).filter(Boolean) ?? [];
@@ -422,6 +432,7 @@ export function App() {
     captureText: () => attempt(api.capture("text")),
     captureEdit: () => attempt(api.capture("edit")),
     captureScroll: () => attempt(api.capture("scroll")),
+    captureScreen: () => attempt(api.capture("screen")),
     recordVideo: () => attempt(api.capture("video")),
     recordGif: () => attempt(api.capture("gif")),
     draw: one && !isVideo(one) ? () => attempt(api.edit(one.id)) : undefined,
@@ -651,6 +662,10 @@ export function App() {
                 <Icon name="export" size={16} />
                 Export…
               </button>
+              <button onClick={makePdf} title="Put the selected screenshots into one PDF file">
+                <Icon name="file" size={16} />
+                PDF…
+              </button>
               <button className="danger" onClick={() => deleteItems([...selected])}>
                 <Icon name="trash" size={16} />
                 Delete…
@@ -703,6 +718,7 @@ export function App() {
             [s?.editShortcut ?? "", "Capture and draw"],
             [s?.scrollShortcut ?? "", "Capture a scrolling page"],
             [s?.recordShortcut ?? "", "Start or stop recording"],
+            [s?.screenShortcut ?? "", "Whole screen, at once"],
           ]}
           onEdit={() => {
             setOverlay(null);
@@ -712,8 +728,9 @@ export function App() {
           onClose={() => setOverlay(null)}
         />
       )}
+      {pdf && <PdfDialog ids={pdf} onClose={() => setPdf(null)} />}
       {touring && <Tour hook={hook} onClose={() => setTouring(false)} />}
-      <Update quiet={touring} onOpen={setOffering} />
+      <Update quiet={touring} version={hook.view?.version} onOpen={setOffering} />
       <Thanks hook={hook} quiet={touring || offering || overlay !== null || zoomed !== null} />
       {dropping && (
         <div className="dropzone">

@@ -25,6 +25,7 @@ export function upToDate(f: Filters): Filters {
 const FORMATS = ["png", "jpg", "webp", "gif", "bmp", "tiff"];
 const nameOf = (format: string) => (format === "mp4" ? "Video" : format.toUpperCase());
 export const CAPTURES: [CaptureMode, IconName, string][] = [
+  ["screen", "image", "Whole screen, at once"],
   ["edit", "edit", "Draw or blur"],
   ["text", "text", "Copy text"],
   ["scroll", "scroll", "Scrolling page"],

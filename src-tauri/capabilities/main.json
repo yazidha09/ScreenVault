@@ -12,6 +12,7 @@
     "core:webview:default",
     "core:window:default",
     "dialog:allow-open",
+    "dialog:allow-save",
     "core:webview:allow-set-webview-zoom"
   ]
 }

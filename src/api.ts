@@ -175,6 +175,7 @@ export interface Settings {
   editShortcut: string;
   scrollShortcut: string;
   recordShortcut: string;
+  screenShortcut: string;
   recordFps: number;
   videoQuality: "small" | "normal" | "high";
   /** Largest size of a GIF in MB. */
@@ -193,7 +194,7 @@ export interface UpdateFound {
   /** Plain text from the release. */
   notes: string;
 }
-export type CaptureMode = "image" | "edit" | "text" | "scroll" | "video" | "gif";
+export type CaptureMode = "image" | "screen" | "edit" | "text" | "scroll" | "video" | "gif";
 export interface DraftInfo {
   number: number;
   width: number;
@@ -201,6 +202,14 @@ export interface DraftInfo {
   /** Just captured, and not saved anywhere yet. */
   fresh: boolean;
   name: string;
+}
+/** Something private in a picture, and where: see crates/core/src/private.rs. */
+export interface PrivateSpot {
+  kind: "email" | "phone" | "card" | "iban" | "ip" | "secret";
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 export interface PicturesState {
   ready: boolean;
@@ -225,6 +234,7 @@ export interface Stats {
   cacheBytes: number;
   formats: [string, number][];
 }
+export type PageSize = "a4" | "letter" | "picture";
 export interface JobReport {
   done: number;
   skipped: number;
@@ -282,6 +292,8 @@ export const api = {
   editorReady: () => invoke<void>("editor_ready"),
   editorSave: (p: ImageData) => sendPicture("editor_save", p),
   editorCopy: (p: ImageData) => sendPicture("editor_copy", p),
+  /** E-mail addresses, phone numbers and the like in the picture being edited. */
+  editorPrivate: () => invoke<PrivateSpot[]>("editor_private"),
   editorClose: (keep: boolean) => invoke<void>("editor_close", { keep }),
   openFact: (f: Fact) => invoke<void>("open_fact", { kind: f.kind, value: f.value }),
   toggleQuick: () => invoke<void>("toggle_quick"),
@@ -323,6 +335,7 @@ export const api = {
   backup: (parent: string) => invoke<JobReport>("backup", { parent }),
   restore: (folder: string) => invoke<JobReport>("restore", { folder }),
   export: (ids: number[], folder: string) => invoke<JobReport>("export", { ids, folder }),
+  makePdf: (ids: number[], path: string, page: PageSize) => invoke<JobReport>("make_pdf", { ids, path, page }),
   relocate: () => invoke<JobReport>("relocate"),
 };
 

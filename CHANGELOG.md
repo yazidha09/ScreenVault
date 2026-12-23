@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.8.4
+
+- Several parts in one capture: hold Ctrl and drag over each part, press Enter, and save them as one picture (one
+  under the other) or as separate screenshots. Useful for keeping messages as proof.
+- The whole screen at once: press the screenshot key twice, or Ctrl+Print Screen to save the screen with nothing
+  shown first. Also in the capture menu, and the key can be changed under Settings, Shortcuts.
+- Hide private info: one button in the editor blurs e-mail addresses, phone numbers, card and bank account numbers,
+  network addresses, passwords and keys. Each blur can still be moved or removed before saving.
+- Make it pretty: a colored background, space, rounded corners and a shadow around a screenshot, for sharing.
+- PDF: select screenshots and save them as one PDF file, a picture per page, on A4, Letter or pages as large as
+  each picture.
+- What's new: when an update is offered, a window lists what it brings, also from versions you skipped. After the
+  update, ScreenVault shows the list once more.
+
 ## 0.8.3
 
 - A new look: the sidebar, your screenshots and the preview are rounded panels, and the title bar takes the

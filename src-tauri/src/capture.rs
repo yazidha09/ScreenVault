@@ -23,6 +23,12 @@ pub fn start(app: &AppHandle, mode: Mode, from_window: bool) {
         return;
     }
     if app.state::<Vault>().capturing.swap(true, Ordering::AcqRel) {
+        // The same key again while the capture screen is open: the whole screen, at once.
+        if matches!(mode, Mode::Image | Mode::Edit) {
+            if let Some(snipper) = &app.state::<Vault>().snipper {
+                snipper.take_screen();
+            }
+        }
         return;
     }
     let busy = Busy(app.clone());
@@ -46,6 +52,54 @@ pub fn start(app: &AppHandle, mode: Mode, from_window: bool) {
         if window.is_some() && live {
             show_window(&app); // not earlier: it would cover what is being recorded
         }
+        if let Err(e) = result {
+            if !from_window {
+                card(&app, "Capture failed", &e.to_string(), None, None);
+            }
+            let _ = app.emit("capture-failed", e.to_string());
+        }
+    });
+}
+
+/// Saves the whole screen under the pointer at once: nothing appears before it is taken, and the
+/// editor is not opened. Pressed while the capture screen is open, it takes the whole screen there.
+pub fn screen(app: &AppHandle, from_window: bool) {
+    let just_ended = app.state::<Vault>().session_ended.lock().unwrap().is_some_and(|t| t.elapsed() < AFTER_SESSION);
+    if finish_session(app) || just_ended && !from_window {
+        return;
+    }
+    if app.state::<Vault>().snipper.is_none() {
+        card(app, "Capture failed", "ScreenVault's capture tool could not be started.", None, None);
+        return;
+    }
+    if app.state::<Vault>().capturing.swap(true, Ordering::AcqRel) {
+        if let Some(snipper) = &app.state::<Vault>().snipper {
+            snipper.take_screen();
+        }
+        return;
+    }
+    let busy = Busy(app.clone());
+    app.state::<Vault>().pipeline.begin();
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let window = app.get_webview_window("main").filter(|_| from_window);
+        if let Some(w) = &window {
+            hide_at_once(w);
+        }
+        let vault = app.state::<Vault>();
+        let grabbed = vault.snipper.as_ref().and_then(|s| s.grab_screen());
+        drop(busy);
+        if window.is_some() {
+            show_window(&app);
+        }
+        let result = match grabbed {
+            Some((shot, source)) => {
+                let _saving = Saving::start(&vault);
+                let from = captured_from(&app, source);
+                save(&app, shot, from, "Capture", None, from_window)
+            }
+            None => Err(Error::Invalid("The screen could not be captured.".into())),
+        };
         if let Err(e) = result {
             if !from_window {
                 card(&app, "Capture failed", &e.to_string(), None, None);
@@ -137,6 +191,7 @@ fn finish(app: &AppHandle, picked: Picked, from_window: bool, busy: Option<Busy>
             Ok(())
         }
         Picked::Image { shot, mode: Mode::Text, .. } => copy_text_in(app, &shot, true).map(drop),
+        Picked::Parts { parts, together } => save_parts(app, parts, together, from_window),
         Picked::Image { shot, mode, from } => {
             let from = captured_from(app, from);
             let draw = mode == Mode::Edit || app.state::<Vault>().pipeline.settings().edit_after_capture;
@@ -150,6 +205,32 @@ fn finish(app: &AppHandle, picked: Picked, from_window: bool, busy: Option<Busy>
             record_area(app, area, mode == Mode::Gif, from, from_window, busy)
         }
     }
+}
+
+/// Space between the parts of one picture, and its colour.
+const PART_GAP: u32 = 16;
+const PART_BACKGROUND: [u8; 4] = [0xe9, 0xeb, 0xef, 255];
+
+/// Parts marked together: one picture with each under the other, or a screenshot for each.
+fn save_parts(app: &AppHandle, parts: Vec<(Shot, Option<Source>)>, together: bool, from_window: bool) -> Result<()> {
+    let count = parts.len();
+    if together {
+        // Tagged like the window most of it came from: the first that has one.
+        let from = captured_from(app, parts.iter().find_map(|p| p.1.clone()));
+        let pieces: Vec<_> = parts.into_iter().map(|(s, _)| (s.rgba, s.width, s.height)).collect();
+        let (rgba, width, height) = imaging::stack(&pieces, PART_GAP, PART_BACKGROUND);
+        let shot = Shot { rgba, width, height };
+        if app.state::<Vault>().pipeline.settings().edit_after_capture {
+            return editor::open(app, editor::Draft::fresh(shot, from));
+        }
+        let note = format!("{count} parts in one picture");
+        return save(app, shot, from, "Capture", Some(&note), from_window);
+    }
+    for (i, (shot, from)) in parts.into_iter().enumerate() {
+        let note = (i + 1 == count).then(|| format!("{count} screenshots saved"));
+        save(app, shot, captured_from(app, from), "Capture", note.as_deref(), from_window)?;
+    }
+    Ok(())
 }
 
 fn captured_from(app: &AppHandle, from: Option<Source>) -> Option<CapturedFrom> {

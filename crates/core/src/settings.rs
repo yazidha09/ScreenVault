@@ -116,6 +116,8 @@ pub struct Settings {
     pub scroll_shortcut: String,
     /// Starts a recording, and ends it.
     pub record_shortcut: String,
+    /// Saves the whole screen at once, with nothing shown first.
+    pub screen_shortcut: String,
     /// Pictures per second in videos.
     pub record_fps: u32,
     pub video_quality: VideoQuality,
@@ -171,6 +173,7 @@ impl Default for Settings {
             edit_shortcut: "Alt+Shift+E".into(),
             scroll_shortcut: "Alt+Shift+D".into(),
             record_shortcut: "Alt+Shift+V".into(),
+            screen_shortcut: "Ctrl+PrintScreen".into(),
             record_fps: 30,
             video_quality: VideoQuality::Normal,
             gif_size: 10,

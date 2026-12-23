@@ -1,9 +1,10 @@
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { api, type DraftInfo, draftUrl, type SettingsView } from "../api";
+import { api, type DraftInfo, draftUrl, type PrivateSpot, type SettingsView } from "../api";
 import { Icon, type IconName } from "../components/Icon";
 import { attempt, toast } from "../overlays";
 import { applyLook } from "../useSettings";
+import { BACKGROUNDS, type Frame, frameOf, framed, rememberedFrame } from "./frame";
 import {
   areaOf,
   between,
@@ -108,9 +109,15 @@ function Editor({ draft, onDone }: { draft: DraftInfo; onDone: () => void }) {
   const area: Rect = doc.crop ?? { x: 0, y: 0, w: draft.width, h: draft.height };
   // Lines and letters have the same apparent size on every screen and on very wide pictures.
   const unit = Math.max(devicePixelRatio, draft.width / 1600);
-  const changed = history.at > 0;
+  /** "Make it pretty": a background around the picture. */
+  const [framing, setFraming] = useState(false);
+  const [frame, setFrame] = useState<Frame>(rememberedFrame);
+  const backdrop = framing ? frameOf(frame, area) : null;
+  const [finding, setFinding] = useState(false);
+  const changed = history.at > 0 || framing;
 
   useEffect(() => void (localStorage.editor = JSON.stringify(style)), [style]);
+  useEffect(() => void (localStorage.editorFrame = JSON.stringify(frame)), [frame]);
   useEffect(() => clearBlurs, []);
 
   useLayoutEffect(() => {
@@ -123,8 +130,10 @@ function Editor({ draft, onDone }: { draft: DraftInfo; onDone: () => void }) {
   }, []);
   // Never larger than it was on screen. Long pictures fill the width and scroll.
   const actual = 1 / devicePixelRatio;
-  const across = room.w / area.w;
-  const fitted = Math.min(actual, area.h > area.w * 2.2 ? across : Math.min(across, room.h / area.h));
+  // With a background, the picture and the space around it have to fit.
+  const outer = backdrop ? { w: area.w + 2 * backdrop.pad, h: area.h + 2 * backdrop.pad } : area;
+  const across = room.w / outer.w;
+  const fitted = Math.min(actual, outer.h > outer.w * 2.2 ? across : Math.min(across, room.h / outer.h));
   const scale = Math.max(0.02, zoom ?? fitted);
 
   const put = useCallback((next: Doc) => {
@@ -304,7 +313,55 @@ function Editor({ draft, onDone }: { draft: DraftInfo; onDone: () => void }) {
 
   // ---- finishing
 
-  const result = () => flatten(picture.current!, doc.shapes, drawings.current!, area, unit);
+  const result = async () => {
+    const flat = await flatten(picture.current!, doc.shapes, drawings.current!, area, unit);
+    return backdrop ? framed(flat, frame, backdrop) : flat;
+  };
+
+  /** Blurs e-mail addresses, phone numbers and the like, as one step that can be undone. */
+  const hidePrivate = async () => {
+    if (finding || !loaded || busy) return;
+    commitText();
+    setFinding(true);
+    try {
+      const spots = await api.editorPrivate();
+      const within = (s: PrivateSpot) =>
+        s.x + s.w > area.x && s.x < area.x + area.w && s.y + s.h > area.y && s.y < area.y + area.h;
+      const covered = (s: PrivateSpot) =>
+        doc.shapes.some((b) => {
+          if (b.kind !== "blur") return false;
+          const a = areaOf(b as Span);
+          return a.x <= s.x + 2 && a.y <= s.y + 2 && a.x + a.w >= s.x + s.w - 2 && a.y + a.h >= s.y + s.h - 2;
+        });
+      const found = spots.filter(within);
+      const fresh = found.filter((s) => !covered(s));
+      if (!fresh.length) {
+        toast(found.length ? "Everything found is blurred already" : "Nothing private found", {
+          detail: "Look over the picture yourself: text that could not be read is not found. Press B to blur more.",
+        });
+      } else {
+        const clamp = (v: number, most: number) => Math.min(most, Math.max(0, v));
+        const blurs: Span[] = fresh.map((s) => ({
+          id: nextId++,
+          kind: "blur",
+          color,
+          size: 1,
+          x1: clamp(s.x, draft.width),
+          y1: clamp(s.y, draft.height),
+          x2: clamp(s.x + s.w, draft.width),
+          y2: clamp(s.y + s.h, draft.height),
+        }));
+        put({ ...doc, shapes: [...doc.shapes, ...blurs] });
+        setChosen(null);
+        toast(`Blurred ${listOf(fresh)}`, {
+          detail: "Check the picture before saving: text that could not be read is not found. Ctrl Z brings it back.",
+        });
+      }
+    } catch (e) {
+      toast(String(e), { bad: true });
+    }
+    setFinding(false);
+  };
   const finish = async (what: "save" | "copy") => {
     if (busy || !loaded) return;
     if (writing) {
@@ -459,110 +516,134 @@ function Editor({ draft, onDone }: { draft: DraftInfo; onDone: () => void }) {
           <Icon name="redo" />
         </button>
       </header>
+      {framing && backdrop && <FrameBar frame={frame} onFrame={setFrame} />}
       <div className="canvas" ref={stage}>
-        <div className="sheet" style={{ width: area.w * scale, height: area.h * scale }}>
-          <img
-            ref={picture}
-            crossOrigin="anonymous"
-            src={draftUrl(draft.number)}
-            alt=""
-            draggable={false}
+        <div
+          className={backdrop ? "backdrop" : "plain"}
+          style={backdrop ? { padding: backdrop.pad * scale, background: `linear-gradient(135deg, ${backdrop.colors[0]}, ${backdrop.colors[1]})` } : undefined}
+        >
+          <div
+            className="sheet"
             style={{
-              width: draft.width * scale,
-              height: draft.height * scale,
-              left: -area.x * scale,
-              top: -area.y * scale,
-              imageRendering: scale * devicePixelRatio > 2 ? "pixelated" : undefined,
-            }}
-            onLoad={() => {
-              setLoaded(true);
-              void api.editorReady();
-            }}
-            onError={() => {
-              void api.editorReady();
-              toast("The picture could not be loaded. Close the editor to save it as it is.", { bad: true });
-            }}
-          />
-          <svg
-            ref={svg}
-            viewBox={view}
-            className={tool}
-            onPointerDown={onDown}
-            onPointerMove={onMove}
-            onPointerUp={onUp}
-            onPointerCancel={onUp}
-            onDoubleClick={(e) => {
-              const id = Number((e.target as Element).closest("[data-id]")?.getAttribute("data-id") ?? NaN);
-              const s = doc.shapes.find((x) => x.id === id);
-              if (s?.kind === "text" && tool === "select") setWriting(s as Label);
+              width: area.w * scale,
+              height: area.h * scale,
+              ...(backdrop && {
+                borderRadius: backdrop.radius * scale,
+                boxShadow: frame.shadow ? `0 ${backdrop.pad * 0.12 * scale}px ${backdrop.pad * 0.45 * scale}px rgba(0,0,0,0.35)` : "none",
+              }),
             }}
           >
-            {loaded &&
-              shown.map((s) => {
-                if (s.kind !== "blur") return null;
-                const cells = blurred(picture.current!, s as Span, unit);
-                const a = areaOf(s as Span);
-                return (
-                  cells && (
-                    <image key={s.id} data-id={s.id} href={cells.toDataURL()} x={a.x} y={a.y} width={a.w} height={a.h} preserveAspectRatio="none" />
-                  )
-                );
-              })}
-            <g ref={drawings}>
-              {shown.map((s) => (
-                <g key={s.id} data-id={s.id}>
-                  <Drawn shape={s} unit={unit} />
-                </g>
-              ))}
-            </g>
-            {tool === "select" &&
-              shown.map((s) =>
-                // Thin lines are hard to hit, so there is a wider one over each that cannot be seen.
-                isSpan(s) && !isArea(s) ? (
-                  <line key={s.id} data-id={s.id} x1={s.x1} y1={s.y1} x2={s.x2} y2={s.y2} stroke="transparent" strokeWidth={strokeWidth(s, unit) + 14 / scale} />
-                ) : isSpan(s) && !s.fill && s.kind !== "blur" ? (
-                  <rect key={s.id} data-id={s.id} {...box(areaOf(s))} fill="none" pointerEvents="stroke" stroke="transparent" strokeWidth={strokeWidth(s, unit) + 14 / scale} />
-                ) : null,
-              )}
-            {selected && !writing && <Selection shape={selected} scale={scale} />}
-            {shades?.map((r, i) => <rect key={i} {...box(r)} fill="#000a" />)}
-            {cropping && <rect {...box(cropping)} fill="none" stroke="#fff" strokeWidth={1.5 / scale} />}
-          </svg>
-          {writing && (
-            <textarea
-              key={writing.id}
-              autoFocus
-              value={writing.text}
-              aria-label="Text"
-              spellCheck={false}
-              rows={writing.text.split("\n").length}
+            <img
+              ref={picture}
+              crossOrigin="anonymous"
+              src={draftUrl(draft.number)}
+              alt=""
+              draggable={false}
               style={{
-                left: (writing.x - area.x) * scale,
-                top: (writing.y - area.y) * scale,
-                font: `600 ${fontSize(writing, unit) * scale}px/${LINE_HEIGHT} ${FONT}`,
-                color: writing.color,
-                width: `${Math.max(4, ...writing.text.split("\n").map((l) => l.length)) + 2}ch`,
+                width: draft.width * scale,
+                height: draft.height * scale,
+                left: -area.x * scale,
+                top: -area.y * scale,
+                imageRendering: scale * devicePixelRatio > 2 ? "pixelated" : undefined,
               }}
-              onChange={(e) => setWriting({ ...writing, text: e.target.value })}
-              onKeyDown={(e) => {
-                e.stopPropagation();
-                if (e.key === "Escape") setWriting(null);
-                else if (e.key === "Enter" && !e.shiftKey) commitText();
-                else return;
-                e.preventDefault();
+              onLoad={() => {
+                setLoaded(true);
+                void api.editorReady();
+              }}
+              onError={() => {
+                void api.editorReady();
+                toast("The picture could not be loaded. Close the editor to save it as it is.", { bad: true });
               }}
             />
-          )}
+            <svg
+              ref={svg}
+              viewBox={view}
+              className={tool}
+              onPointerDown={onDown}
+              onPointerMove={onMove}
+              onPointerUp={onUp}
+              onPointerCancel={onUp}
+              onDoubleClick={(e) => {
+                const id = Number((e.target as Element).closest("[data-id]")?.getAttribute("data-id") ?? NaN);
+                const s = doc.shapes.find((x) => x.id === id);
+                if (s?.kind === "text" && tool === "select") setWriting(s as Label);
+              }}
+            >
+              {loaded &&
+                shown.map((s) => {
+                  if (s.kind !== "blur") return null;
+                  const cells = blurred(picture.current!, s as Span, unit);
+                  const a = areaOf(s as Span);
+                  return (
+                    cells && (
+                      <image key={s.id} data-id={s.id} href={cells.toDataURL()} x={a.x} y={a.y} width={a.w} height={a.h} preserveAspectRatio="none" />
+                    )
+                  );
+                })}
+              <g ref={drawings}>
+                {shown.map((s) => (
+                  <g key={s.id} data-id={s.id}>
+                    <Drawn shape={s} unit={unit} />
+                  </g>
+                ))}
+              </g>
+              {tool === "select" &&
+                shown.map((s) =>
+                  // Thin lines are hard to hit, so there is a wider one over each that cannot be seen.
+                  isSpan(s) && !isArea(s) ? (
+                    <line key={s.id} data-id={s.id} x1={s.x1} y1={s.y1} x2={s.x2} y2={s.y2} stroke="transparent" strokeWidth={strokeWidth(s, unit) + 14 / scale} />
+                  ) : isSpan(s) && !s.fill && s.kind !== "blur" ? (
+                    <rect key={s.id} data-id={s.id} {...box(areaOf(s))} fill="none" pointerEvents="stroke" stroke="transparent" strokeWidth={strokeWidth(s, unit) + 14 / scale} />
+                  ) : null,
+                )}
+              {selected && !writing && <Selection shape={selected} scale={scale} />}
+              {shades?.map((r, i) => <rect key={i} {...box(r)} fill="#000a" />)}
+              {cropping && <rect {...box(cropping)} fill="none" stroke="#fff" strokeWidth={1.5 / scale} />}
+            </svg>
+            {writing && (
+              <textarea
+                key={writing.id}
+                autoFocus
+                value={writing.text}
+                aria-label="Text"
+                spellCheck={false}
+                rows={writing.text.split("\n").length}
+                style={{
+                  left: (writing.x - area.x) * scale,
+                  top: (writing.y - area.y) * scale,
+                  font: `600 ${fontSize(writing, unit) * scale}px/${LINE_HEIGHT} ${FONT}`,
+                  color: writing.color,
+                  width: `${Math.max(4, ...writing.text.split("\n").map((l) => l.length)) + 2}ch`,
+                }}
+                onChange={(e) => setWriting({ ...writing, text: e.target.value })}
+                onKeyDown={(e) => {
+                  e.stopPropagation();
+                  if (e.key === "Escape") setWriting(null);
+                  else if (e.key === "Enter" && !e.shiftKey) commitText();
+                  else return;
+                  e.preventDefault();
+                }}
+              />
+            )}
+          </div>
         </div>
       </div>
       <footer>
-        <span className="hint">{writing ? "Enter to finish, Shift Enter for a new line" : HINTS[tool]}</span>
+        <button disabled={!loaded || finding || busy} onClick={() => void hidePrivate()} title="Finds e-mail addresses, phone numbers, card and bank numbers, passwords and keys, and blurs them">
+          <Icon name="hide" size={16} />
+          {finding ? "Looking…" : "Hide private info"}
+        </button>
+        <button aria-pressed={framing} className={framing ? "on" : undefined} disabled={!loaded} onClick={() => setFraming(!framing)} title="A background, rounded corners and a shadow, for sharing">
+          <Icon name="sparkle" size={16} />
+          Make it pretty
+        </button>
+        <span className="hint tip">{writing ? "Enter to finish, Shift Enter for a new line" : HINTS[tool]}</span>
         <span className="spacer" />
         <button className="quiet" title="Fit to window, or hold Ctrl and turn the wheel" onClick={() => (zoom === null ? zoomTo.current(actual) : setZoom(null))}>
           {Math.round(scale * devicePixelRatio * 100)}%
         </button>
         <span className="hint">
-          {area.w} × {area.h}
+          {outer.w} × {outer.h}
         </span>
         <button onClick={askToLeave}>Cancel</button>
         <button disabled={!loaded || busy} title="Ctrl C" onClick={() => void finish("copy")}>
@@ -594,6 +675,62 @@ const HINTS: Record<Tool, string> = {
   blur: "Drag over what nobody should see. It cannot be undone once saved",
   crop: "Drag over the part to keep",
 };
+
+const NAMES: Record<PrivateSpot["kind"], string> = {
+  email: "e-mail address",
+  phone: "phone number",
+  card: "card number",
+  iban: "bank account number",
+  ip: "network address",
+  secret: "password or key",
+};
+const PLURALS: Record<string, string> = { "e-mail address": "e-mail addresses", "network address": "network addresses", "password or key": "passwords or keys" };
+
+/** "2 e-mail addresses and 1 phone number" */
+function listOf(spots: PrivateSpot[]): string {
+  const counts = new Map<string, number>();
+  for (const s of spots) counts.set(NAMES[s.kind], (counts.get(NAMES[s.kind]) ?? 0) + 1);
+  const parts = [...counts].map(([name, n]) => (n === 1 ? `1 ${name}` : `${n} ${PLURALS[name] ?? `${name}s`}`));
+  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
+}
+
+function FrameBar({ frame, onFrame }: { frame: Frame; onFrame: (f: Frame) => void }) {
+  return (
+    <div className="framebar" role="group" aria-label="Make it pretty">
+      <span className="hint">Background</span>
+      <div className="swatches" role="group" aria-label="Background">
+        {BACKGROUNDS.map(([name, a, b]) => (
+          <button
+            key={name}
+            title={name}
+            aria-label={name}
+            aria-pressed={frame.background === name}
+            style={{ background: `linear-gradient(135deg, ${a()}, ${b()})` }}
+            onClick={() => onFrame({ ...frame, background: name })}
+          />
+        ))}
+      </div>
+      <span className="divider" />
+      <span className="hint">Space</span>
+      <div className="segmented" role="group" aria-label="Space around">
+        {["Small", "Medium", "Large"].map((name, i) => (
+          <button key={name} aria-pressed={frame.space === i} onClick={() => onFrame({ ...frame, space: i })}>
+            {name}
+          </button>
+        ))}
+      </div>
+      <span className="divider" />
+      <label className="check">
+        <input type="checkbox" checked={frame.round} onChange={(e) => onFrame({ ...frame, round: e.target.checked })} />
+        <span>Round corners</span>
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={frame.shadow} onChange={(e) => onFrame({ ...frame, shadow: e.target.checked })} />
+        <span>Shadow</span>
+      </label>
+    </div>
+  );
+}
 
 const box = (r: Rect) => ({ x: r.x, y: r.y, width: Math.max(0, r.w), height: Math.max(0, r.h) });
 

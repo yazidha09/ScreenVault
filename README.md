@@ -23,8 +23,11 @@ Fast, free and private, for Windows. No account, nothing is uploaded.
 | **Fast and smooth** | The capture screen opens in about 0.04 seconds; the Windows snipping tool took 0.5 on the same laptop. Searching 100,000 screenshots by their text takes about 0.01 seconds. |
 | **Finds screenshots by their text** | Type a word you remember, such as a name, a price or an error message. Typing mistakes are fine. |
 | **Finds pictures by what they show** | Search for `red car` or `forest at night`, even if there is no text in the picture. Optional, see below. |
-| **Takes screenshots quickly** | Press one key, drag over what you want, let go. It can take over your Print Screen key. |
+| **Takes screenshots quickly** | Press one key, drag over what you want, let go. Or press it twice for the whole screen at once, or mark several parts in one go. It can take over your Print Screen key. |
 | **Draws and blurs** | Arrows, boxes, text and numbers. Hide private parts before the picture is even saved. |
+| **Hides private info in one click** | Finds e-mail addresses, phone numbers, card and bank numbers and passwords in a screenshot and blurs them. |
+| **Makes screenshots pretty** | A colored background, rounded corners and a shadow, ready to post. |
+| **Makes PDFs** | Select screenshots and turn them into one PDF, a picture per page. |
 | **Records the screen** | As a video with sound, or as a GIF. |
 | **Captures long pages** | Scrolls by itself and makes one long picture. |
 | **Copies text out of pictures** | And opens links, e-mail addresses and QR codes it finds in them. |
@@ -59,7 +62,7 @@ Fast, free and private, for Windows. No account, nothing is uploaded.
 > **Why does Windows warn me?** Windows shows this for every new program whose maker has not paid for a signing
 > certificate. It does not mean that something bad was found. Only continue if you downloaded the file from
 > **github.com/yazidha09/ScreenVault**. To be completely sure, compare its fingerprint with the one on the download
-> page. In PowerShell: `Get-FileHash "$HOME\Downloads\ScreenVault_0.8.3_x64-setup.exe"`
+> page. In PowerShell: `Get-FileHash "$HOME\Downloads\ScreenVault_0.8.4_x64-setup.exe"`
 
 This is an early version. It works well on the computers it has been tested on, but you may find problems others have
 not. Please [tell me about them](https://github.com/yazidha09/ScreenVault/issues/new?template=bug_report.yml).
@@ -77,6 +80,8 @@ The most useful keys:
 | Keys | What happens |
 |---|---|
 | `Print Screen` or `Alt` `Shift` `S` | Take a screenshot |
+| `Ctrl` `Print Screen`, or `Print Screen` twice | Save the whole screen at once |
+| `Ctrl` + drag, while capturing | Mark several parts, then `Enter` to save them as one picture or separately |
 | `Alt` `Shift` `E` | Take one and draw on it, or blur parts of it |
 | `Alt` `Shift` `T` | Copy the text in a part of the screen |
 | `Alt` `Shift` `D` | Capture a long page that scrolls |
@@ -103,7 +108,8 @@ and choose **Quit** to stop it.
 **Print Screen still opens the Windows tool.** Turn on **Settings → General → Use Print Screen**. ScreenVault has to be
 running.
 
-**How do I update?** From 0.8.2 on, ScreenVault tells you when there is a new version and installs it if you say yes.
+**How do I update?** From 0.8.2 on, ScreenVault tells you when there is a new version, shows what is new in it, and
+installs it if you say yes.
 Older versions: quit ScreenVault, then download and run the newest setup file. Your screenshots and settings stay.
 
 **Does it go online?** Your pictures and searches never leave your computer. ScreenVault only looks for updates on

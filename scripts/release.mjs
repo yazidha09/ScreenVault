@@ -3,7 +3,8 @@
 //
 //   node scripts/release.mjs [--bundle <folder with the installer>] [--out <folder>] [--base <download address>]
 //
-// The notes for the updater are the CHANGELOG entry of this version. Nothing is uploaded.
+// The release notes are the CHANGELOG entry of this version; the updater also gets the few versions before it,
+// so that someone who skipped one sees all that is new. Nothing is uploaded.
 
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -33,18 +34,36 @@ if (!fs.existsSync(signature)) {
 }
 
 const changelog = fs.readFileSync(path.join(root, "CHANGELOG.md"), "utf8").replace(/\r\n/g, "\n");
-const entry = changelog.split(/^## /m).find((part) => part.startsWith(`${version}\n`));
-if (!entry) {
+const entries = changelog
+  .split(/^## /m)
+  .slice(1)
+  .map((part) => ({ version: part.slice(0, part.indexOf("\n")).trim(), text: part.slice(part.indexOf("\n") + 1) }));
+const at = entries.findIndex((e) => e.version === version);
+if (at < 0) {
   console.error(`CHANGELOG.md has no entry for ${version}.`);
   process.exit(1);
 }
-// Plain text: ScreenVault shows it as it is. Lines that were wrapped are joined.
-const notes = entry
-  .slice(version.length + 1)
-  .trim()
-  .replace(/\n {2}/g, " ")
-  .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-  .replace(/[*`]/g, "");
+// Plain text: ScreenVault shows it as text. Lines that were wrapped are joined.
+const plain = (text) =>
+  text
+    .trim()
+    .replace(/\n {2}/g, " ")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/[*`]/g, "");
+const notes = plain(entries[at].text);
+
+// The updater shows what is new since the version someone has, so it gets the last few versions, each under
+// "Version x.y.z". 0.8.2 was the first that could update itself: nobody updates from an older one.
+const newer = (a, b) => {
+  const [x, y] = [a, b].map((v) => v.split(".").map((n) => Number.parseInt(n, 10) || 0));
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
+  return false;
+};
+const updaterNotes = entries
+  .slice(at, at + 6)
+  .filter((e) => newer(e.version, "0.8.2"))
+  .map((e) => `Version ${e.version}\n${plain(e.text)}`)
+  .join("\n\n");
 
 const out = arg("out", path.join(os.homedir(), "Downloads", `${product} ${version}`));
 fs.mkdirSync(out, { recursive: true });
@@ -54,7 +73,7 @@ const hash = createHash("sha256").update(fs.readFileSync(path.join(out, setup)))
 const base = arg("base", `${repository}/releases/download/v${version}`);
 const latest = {
   version,
-  notes,
+  notes: updaterNotes || notes,
   pub_date: new Date().toISOString(),
   platforms: { "windows-x86_64": { signature: fs.readFileSync(signature, "utf8").trim(), url: `${base}/${setup}` } },
 };

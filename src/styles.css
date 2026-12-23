@@ -117,13 +117,13 @@ button.quiet { background: none; border-color: transparent; color: var(--muted);
 button.quiet:hover { color: var(--text); border-color: transparent; }
 select { padding: 0 8px; field-sizing: content; }
 option { background: var(--raised); color: var(--text); }
-input:not([type="checkbox"]), textarea {
+input:not([type="checkbox"]):where(:not([type="radio"])), textarea {
   width: 100%; height: 34px; padding: 0 10px; background: var(--bg); border: 1px solid var(--line-strong); border-radius: 8px;
   transition: border-color 0.14s, box-shadow 0.14s;
 }
-input:not([type="checkbox"]):focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+input:not([type="checkbox"]):where(:not([type="radio"])):focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 textarea { height: auto; padding: 8px 10px; resize: vertical; font-size: 13px; }
-input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px; flex: none; }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width: 16px; height: 16px; flex: none; }
 .switch { appearance: none; width: 38px !important; height: 22px !important; border-radius: 11px; background: var(--line-strong); position: relative; transition: background 0.2s var(--ease); }
 .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0004; transition: transform 0.2s var(--ease); }
 .switch:checked { background: var(--accent); }
@@ -388,6 +388,8 @@ dialog footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 
 .toast small { display: block; }
 .toast .icon { width: 26px; height: 26px; }
 
+/* In the editor, above its bottom bar so that Save stays reachable. */
+body:has(.editor) .toasts { bottom: 80px; }
 .dropzone { position: fixed; inset: 0; z-index: 40; padding: 18px; background: color-mix(in srgb, var(--bg) 80%, transparent); pointer-events: none; }
 .dropzone div { height: 100%; display: grid; place-content: center; justify-items: center; gap: 12px; font-size: 16px; border: 2px dashed var(--accent); border-radius: 16px; }
 
@@ -519,6 +521,29 @@ div.stage { cursor: default; display: flex; }
 .sheet .corner { cursor: grab; }
 .sheet textarea { position: absolute; height: auto; min-height: 0; padding: 0; margin: 0; border: 0; border-radius: 2px; background: none; outline: 1.5px dashed #0a84ff; outline-offset: 4px; overflow: hidden; resize: none; white-space: pre; max-width: none; }
 @media (max-width: 980px) { .editor > header { gap: 6px; padding: 8px; } .tools button.icon { width: 32px; } }
+/* The picture, alone or on its "Make it pretty" background. */
+.canvas > .plain, .canvas > .backdrop { flex: none; margin: auto; display: flex; }
+.backdrop { box-shadow: 0 0 0 1px var(--line-strong), var(--shadow); transition: padding 0.2s var(--ease); }
+.backdrop .sheet { margin: 0; transition: border-radius 0.2s var(--ease), box-shadow 0.2s var(--ease); }
+.editor > footer .hint { white-space: nowrap; }
+.editor > footer .tip { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.editor > footer button[aria-pressed="true"] { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--text); }
+.editor > footer button[aria-pressed="true"] svg, .editor > footer button > svg { color: var(--accent); }
+.framebar {
+  display: flex; align-items: center; gap: 10px; padding: 7px 14px; flex: none; flex-wrap: wrap;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 1px 2px #0000000f, 0 8px 28px #00000014;
+  animation: drop 0.18s var(--ease);
+}
+.framebar .swatches button { width: 24px; height: 24px; box-shadow: inset 0 0 0 1px #8885; }
+.framebar .swatches [aria-pressed="true"] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
+.editor .framebar .segmented button { width: auto; padding: 0 10px; }
+dialog.pdf fieldset { border: 0; padding: 0; display: grid; gap: 6px; }
+dialog.pdf legend { margin-bottom: 8px; font-weight: 600; }
+.choice { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); transition: border-color 0.14s, background 0.14s; }
+.choice:hover { border-color: var(--line-strong); }
+.choice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.choice input { margin-top: 2px; }
+.choice small { display: block; }
 
 /* ---------------------------------------------------------------- welcome tour, thanks */
 
@@ -572,11 +597,34 @@ button.big { height: 42px; padding: 0 18px; font-size: 15px; border-radius: 10px
 .thanks h2 svg { color: #f2b90f; }
 .thanks p { color: var(--muted); margin-bottom: 14px; }
 .thanks > .icon { position: absolute; top: 10px; right: 10px; }
-.update h2 svg { color: var(--accent); }
-.update .notes { white-space: pre-line; overflow-wrap: anywhere; max-height: 150px; overflow: auto; margin: -4px 0 14px; padding: 10px 12px; border-radius: 10px; background: var(--sunken, rgba(127,127,127,0.08)); color: var(--text); font-size: 13px; }
-.update .bad { color: var(--danger); }
-.update .downloading { display: flex; align-items: center; gap: 12px; color: var(--muted); }
-.update .downloading span { white-space: nowrap; }
+
+/* ---------------------------------------------------------------- what is new in an update */
+
+.whatsnew { width: min(540px, calc(100vw - 40px)); padding: 22px 22px 18px; }
+.whatsnew[open] { display: grid; gap: 16px; }
+.whatsnew:focus { outline: none; }
+.whatsnew > .close { position: absolute; top: 12px; right: 12px; }
+.whatsnew header { display: flex; gap: 14px; align-items: flex-start; padding-right: 26px; }
+.whatsnew .badge { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; color: var(--accent); background: var(--accent-soft); }
+.whatsnew h2 { font-size: 18px; letter-spacing: -0.01em; margin-bottom: 4px; }
+.whatsnew header p { font-size: 13px; }
+.whatsnew .changes { max-height: min(46vh, 380px); overflow: auto; padding: 4px 14px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
+.whatsnew section + section { border-top: 1px solid var(--line); }
+.whatsnew h3 { margin: 12px 0 0; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.whatsnew ul { max-height: none; overflow: visible; padding: 4px 0; background: none; border-radius: 0; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
+.whatsnew li { position: relative; padding: 8px 0 8px 18px; }
+.whatsnew li + li { margin-top: 0; border-top: 1px dashed var(--line); }
+.whatsnew li::before { content: ""; position: absolute; left: 3px; top: 15px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.whatsnew li.text { padding-left: 0; }
+.whatsnew li.text::before { display: none; }
+.whatsnew li b { display: block; color: var(--text); font-weight: 600; }
+.whatsnew .bad { color: var(--danger); }
+.whatsnew footer { align-items: center; margin: 0; }
+.whatsnew footer .grow { flex: 1; }
+.whatsnew footer .quiet { margin-left: -9px; }
+.whatsnew .downloading { display: flex; align-items: center; gap: 12px; color: var(--muted); }
+.whatsnew .downloading span { white-space: nowrap; }
+.whatsnew .downloading progress { flex: 1; }
 
 .privacy { list-style: none; padding: 0; display: grid; gap: 12px; margin: 10px 0 16px; }
 .privacy li { display: flex; gap: 11px; }

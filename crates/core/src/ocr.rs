@@ -9,6 +9,18 @@ pub const VERSION: i64 = 2;
 
 pub trait OcrEngine {
     fn recognize(&self, image: &DynamicImage) -> Result<String>;
+    /// The words of each line and where they are, in pixels of `image`. For hiding parts of it.
+    fn words(&self, image: &DynamicImage) -> Result<Vec<Vec<Word>>>;
+}
+
+/// A recognised word and the area it covers.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Word {
+    pub text: String,
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -84,6 +96,7 @@ mod platform {
         bottom: f32,
         left: f32,
         right: f32,
+        words: Vec<Word>,
     }
 
     impl OcrEngine for WindowsOcr {
@@ -104,6 +117,18 @@ mod platform {
                 }
             }
             Ok(lines.into_iter().map(|l| l.text).collect::<Vec<_>>().join("\n"))
+        }
+
+        /// Like `recognize`, without the passes for coloured titles: what needs hiding is ordinary text.
+        fn words(&self, image: &DynamicImage) -> Result<Vec<Vec<Word>>> {
+            let gray = image.to_luma8();
+            let longest = gray.width().max(gray.height()) as f32;
+            let scale = (TARGET_SIDE as f32 / longest).clamp(1.0, 2.0);
+            let mut lines = self.read(&gray, 1.0)?;
+            if scale > 1.1 {
+                lines = merge(self.read(&gray, scale)?, lines);
+            }
+            Ok(lines.into_iter().map(|l| l.words).filter(|w| !w.is_empty()).collect())
         }
     }
 
@@ -206,6 +231,12 @@ mod platform {
                     l.bottom = (l.bottom + top as f32) / scale;
                     l.left /= scale;
                     l.right /= scale;
+                    for w in &mut l.words {
+                        w.x /= scale;
+                        w.y = (w.y + top as f32) / scale;
+                        w.w /= scale;
+                        w.h /= scale;
+                    }
                     lines.push(l);
                 }
                 if top + height >= gray.height() {
@@ -240,6 +271,7 @@ mod platform {
                     bottom: 0.0,
                     left: f32::MAX,
                     right: 0.0,
+                    words: Vec::new(),
                 };
                 for word in line.Words()? {
                     let r = word.BoundingRect()?;
@@ -247,6 +279,7 @@ mod platform {
                     l.bottom = l.bottom.max(r.Y + r.Height);
                     l.left = l.left.min(r.X);
                     l.right = l.right.max(r.X + r.Width);
+                    l.words.push(Word { text: word.Text()?.to_string(), x: r.X, y: r.Y, w: r.Width, h: r.Height });
                 }
                 out.push(l);
             }

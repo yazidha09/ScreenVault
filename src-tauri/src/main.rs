@@ -169,7 +169,7 @@ pub fn apply_theme(app: &AppHandle, theme: Theme) {
 type GlobalShortcut<'a> = (&'a str, fn(&AppHandle));
 
 /// Every shortcut that works in other programs, too.
-pub fn global_shortcuts(s: &Settings) -> [GlobalShortcut<'_>; 7] {
+pub fn global_shortcuts(s: &Settings) -> [GlobalShortcut<'_>; 8] {
     // One key cannot be registered twice.
     let extra = s.print_screen && s.capture_shortcut != print_screen::KEY;
     [
@@ -179,6 +179,7 @@ pub fn global_shortcuts(s: &Settings) -> [GlobalShortcut<'_>; 7] {
         (&s.text_shortcut, |app| capture::start(app, Mode::Text, false)),
         (&s.scroll_shortcut, |app| capture::start(app, Mode::Scroll, false)),
         (&s.record_shortcut, |app| capture::start(app, Mode::Video, false)),
+        (&s.screen_shortcut, |app| capture::screen(app, false)),
         (&s.quick_shortcut, quick::toggle),
     ]
 }
@@ -414,6 +415,8 @@ fn main() {
             commands::update_answer,
             commands::update_install,
             commands::paint_frame,
+            commands::editor_private,
+            commands::make_pdf,
             commands::paste_image,
             commands::copy_image,
             commands::copy_text,

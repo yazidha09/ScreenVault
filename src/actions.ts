@@ -9,6 +9,7 @@ export const ACTIONS = [
 
   { id: "capture", group: "Add", title: "Capture screenshot", keys: "Ctrl+N" },
   { id: "captureEdit", group: "Add", title: "Capture and draw", keys: "Ctrl+Shift+N" },
+  { id: "captureScreen", group: "Add", title: "Capture the whole screen at once", keys: "" },
   { id: "captureScroll", group: "Add", title: "Capture a scrolling page", keys: "" },
   { id: "recordVideo", group: "Add", title: "Record a video", keys: "" },
   { id: "recordGif", group: "Add", title: "Record a GIF", keys: "" },

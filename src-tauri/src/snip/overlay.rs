@@ -62,6 +62,8 @@ struct Layout {
     label: Rect,
     magnifier: Rect,
     bar: Rect,
+    /// The question how to save several parts.
+    choice: Rect,
 }
 
 pub struct Overlay {
@@ -87,6 +89,10 @@ pub struct Overlay {
     dragging: bool,
     /// While Space is held, the pointer moves the whole selection.
     pub moving: bool,
+    /// Parts marked with Ctrl, to be captured together, in order.
+    pub marked: Vec<Rect>,
+    /// Asking whether the marked parts become one picture or several.
+    pub choosing: bool,
     drawn: Layout,
 }
 
@@ -115,6 +121,8 @@ impl Overlay {
             start: None,
             dragging: false,
             moving: false,
+            marked: Vec::new(),
+            choosing: false,
             drawn: Layout::default(),
         })
     }
@@ -194,6 +202,9 @@ impl Overlay {
             let chosen = self.buttons(&self.drawn.bar).into_iter().find(|b| b.1.contains(self.pointer));
             if let Some((mode, _)) = chosen {
                 self.mode = mode;
+                if mode != Mode::Image {
+                    self.marked.clear(); // only screenshots are taken in several parts
+                }
             }
             return true;
         }
@@ -241,16 +252,19 @@ impl Overlay {
         format!("{} × {}", s.width(), s.height())
     }
 
-    fn hints(&self) -> [(&'static str, &'static str); 6] {
+    fn hints(&self) -> Vec<(&'static str, &'static str)> {
+        if !self.marked.is_empty() {
+            return vec![("Ctrl", "Mark one more"), ("Enter", "Done"), ("Backspace", "Unmark the last"), ("Esc", "Cancel")];
+        }
         let what = match self.mode {
-            Mode::Image => "Drag an area or click a window",
+            Mode::Image => "Drag an area or click a window. Hold Ctrl for several",
             Mode::Edit => "Select an area, then draw on it",
             Mode::Text => "Select text to copy",
             Mode::Scroll => "Select the part that scrolls",
             Mode::Video | Mode::Gif => "Select what to record",
         };
         let bar = if self.bar_low { "Bar to top" } else { "Bar to bottom" };
-        [("", what), ("F", "Full screen"), ("R", "Last area"), ("C", "Copy color"), ("B", bar), ("Esc", "Cancel")]
+        vec![("", what), ("F", "Full screen"), ("R", "Last area"), ("C", "Copy color"), ("B", bar), ("Esc", "Cancel")]
     }
 
     fn button_width(&self, (_, name, key): &(Mode, &str, &str)) -> i32 {
@@ -274,9 +288,30 @@ impl Overlay {
         key_width + self.back.text_width(what, &self.fonts.normal)
     }
 
+    /// The two answers, and where they are: one picture, or separate ones.
+    fn choice_buttons(&self, panel: &Rect) -> [(bool, Rect); 2] {
+        let pad = self.px(16.0);
+        let width = (panel.width() - 3 * pad) / 2;
+        let top = panel.top + self.px(54.0);
+        let height = self.px(42.0);
+        [(true, Rect::new(panel.left + pad, top, width, height)), (false, Rect::new(panel.left + 2 * pad + width, top, width, height))]
+    }
+
+    /// While choosing: true for one picture, false for separate ones, if the pointer is on a button.
+    pub fn choice_at(&self) -> Option<bool> {
+        self.choice_buttons(&self.drawn.choice).into_iter().find(|b| b.1.contains(self.pointer)).map(|b| b.0)
+    }
+
     fn layout(&self) -> Layout {
         let screen = self.screen();
-        let selection = self.selection();
+        if self.choosing {
+            let (w, h) = (self.px(460.0), self.px(150.0));
+            let choice = Rect::new(screen.left + (screen.width() - w) / 2, screen.top + (screen.height() - h) / 2, w, h);
+            return Layout { choice, ..Layout::default() };
+        }
+        // Once parts are marked, only they and a part being dragged are lit: lighting the whole window
+        // under the pointer would hide which parts are marked. A click still takes that window.
+        let selection = if self.marked.is_empty() || self.dragging { self.selection() } else { Rect::default() };
         let label_size = (self.back.text_width(&self.label_text(), &self.fonts.bold) + self.px(18.0), self.px(26.0));
         let side = self.px(8.0) * (2 * REACH + 1);
         let bar = if self.dragging {
@@ -290,13 +325,14 @@ impl Overlay {
         };
         Layout {
             selection,
-            label: label_for(&selection, label_size, self.px(7.0), &screen),
+            label: if selection.is_empty() { Rect::default() } else { label_for(&selection, label_size, self.px(7.0), &screen) },
             magnifier: if self.over_bar {
                 Rect::default()
             } else {
                 beside(self.pointer, (side, side + self.px(26.0)), self.px(22.0), &screen)
             },
             bar,
+            choice: Rect::default(),
         }
     }
 
@@ -309,7 +345,8 @@ impl Overlay {
         let (old, new) = (self.drawn, self.layout());
         let border = self.px(2.0).max(1);
         let mut dirty = new.magnifier.union(&old.magnifier);
-        if everything {
+        // The question stands alone and changes little: drawn whole.
+        if everything || self.choosing || old.choice != new.choice {
             dirty = self.bounds();
         } else if old != new || self.dragging {
             for (a, b) in [(old.selection, new.selection), (old.label, new.label), (old.bar, new.bar)] {
@@ -328,9 +365,21 @@ impl Overlay {
         let dirty = dirty.intersect(&self.bounds());
 
         self.dark.copy_to(self.back.dc, &dirty);
-        self.shot.copy_to(self.back.dc, &new.selection.intersect(&dirty));
-        self.back.frame(&new.selection, border, self.accent);
-        self.draw_label(&new.label);
+        for (i, part) in self.marked.iter().enumerate() {
+            self.shot.copy_to(self.back.dc, &part.intersect(&dirty));
+            self.back.frame(part, border, self.accent);
+            self.draw_number(i + 1, part);
+        }
+        if !new.selection.is_empty() {
+            self.shot.copy_to(self.back.dc, &new.selection.intersect(&dirty));
+            self.back.frame(&new.selection, border, self.accent);
+        }
+        if !new.label.is_empty() {
+            self.draw_label(&new.label);
+        }
+        if !new.choice.is_empty() {
+            self.draw_choice(&new.choice);
+        }
         if !new.bar.is_empty() {
             self.draw_bar(&new.bar);
         }
@@ -343,6 +392,49 @@ impl Overlay {
 
     pub fn copy_to(&self, window: HDC, area: &Rect) {
         self.back.copy_to(window, area);
+    }
+
+    /// The number of a marked part, in its top left corner.
+    fn draw_number(&self, number: usize, part: &Rect) {
+        // On the corner, half outside, so that it covers as little of the part as it can.
+        let size = self.px(24.0);
+        let (x, y) = (part.left - size / 2, part.top - size / 2);
+        let (x, y) = (x.clamp(0, (self.shot.width - size).max(0)), y.clamp(0, (self.shot.height - size).max(0)));
+        let badge = Rect::new(x, y, size, size);
+        self.back.disc(&badge, self.accent);
+        let text = number.to_string();
+        self.back.text(&text, &badge, &self.fonts.bold, on_accent(self.accent), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    }
+
+    fn draw_choice(&self, area: &Rect) {
+        self.back.fill(area, PANEL);
+        self.back.frame(&area.grow(-1), 1, 0x363a43);
+        let title = Rect { left: area.left + self.px(18.0), top: area.top + self.px(14.0), bottom: area.top + self.px(42.0), ..*area };
+        let parts = match self.marked.len() {
+            1 => "1 part marked. Save it as".to_string(),
+            n => format!("{n} parts marked. Save them as"),
+        };
+        self.back.text(&parts, &title, &self.fonts.bold, TEXT, DT_VCENTER | DT_SINGLELINE);
+        for ((together, cell), (name, key)) in self.choice_buttons(area).into_iter().zip([("One picture", "Enter"), ("Separate pictures", "S")]) {
+            let hovered = cell.contains(self.pointer);
+            let fill = match (together, hovered) {
+                (true, _) => self.accent,
+                (false, true) => 0x3a3f4a,
+                (false, false) => 0x2b2f37,
+            };
+            self.back.fill(&cell, fill);
+            if together && hovered {
+                self.back.frame(&cell, self.px(2.0).max(1), TEXT);
+            }
+            let (shade, key_shade) = if together { (on_accent(self.accent), on_accent(self.accent)) } else { (TEXT, MUTED) };
+            let text = Rect { left: cell.left + self.px(14.0), ..cell };
+            self.back.text(name, &text, &self.fonts.bold, shade, DT_VCENTER | DT_SINGLELINE);
+            let text = Rect { right: cell.right - self.px(14.0), ..cell };
+            self.back.text(key, &text, &self.fonts.normal, key_shade, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+        }
+        let hint = Rect { top: area.bottom - self.px(40.0), bottom: area.bottom - self.px(10.0), ..*area };
+        let back = "Esc: go back and mark more";
+        self.back.text(back, &hint, &self.fonts.normal, MUTED, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     }
 
     fn draw_label(&self, area: &Rect) {
@@ -359,18 +451,16 @@ impl Overlay {
             if chosen || hovered {
                 self.back.fill(&cell.grow(-self.px(2.0)), if chosen { self.accent } else { 0x2b2f37 });
             }
-            // Dark or light text, whichever is readable on the accent colour.
-            let (r, g, b) = (self.accent >> 16 & 255, self.accent >> 8 & 255, self.accent & 255);
-            let on_accent = if r * 3 + g * 6 + b > 1_150 { 0x0c0e1a } else { 0xffffff };
-            let (shade, key_shade) = if chosen { (on_accent, on_accent) } else { (TEXT, MUTED) };
+            let (shade, key_shade) = if chosen { (on_accent(self.accent), on_accent(self.accent)) } else { (TEXT, MUTED) };
             let text = Rect { left: cell.left + self.px(12.0), ..cell };
             self.back.text(name, &text, &self.fonts.bold, shade, DT_VCENTER | DT_SINGLELINE);
             let text = Rect { right: cell.right - self.px(12.0), ..cell };
             self.back.text(key, &text, &self.fonts.normal, key_shade, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
         }
-        let total = self.hints().iter().map(|h| self.hint_width(*h)).sum::<i32>() + self.px(20.0) * 5;
+        let hints = self.hints();
+        let total = hints.iter().map(|h| self.hint_width(*h)).sum::<i32>() + self.px(20.0) * (hints.len() as i32 - 1);
         let mut x = area.left + (area.width() - total) / 2;
-        for (key, what) in self.hints() {
+        for (key, what) in hints {
             let mut cell = Rect { left: x, top: area.top + self.px(42.0), right: area.right, bottom: area.bottom - self.px(6.0) };
             if !key.is_empty() {
                 self.back.text(key, &cell, &self.fonts.bold, self.accent, DT_VCENTER | DT_SINGLELINE);
@@ -417,6 +507,12 @@ impl Overlay {
         self.back.text(&self.color(), &text, &self.fonts.normal, TEXT, DT_VCENTER | DT_SINGLELINE);
         self.back.frame(&area.grow(-1), 1, 0x363a43);
     }
+}
+
+/// Dark or light text, whichever is readable on the accent colour.
+fn on_accent(accent: u32) -> u32 {
+    let (r, g, b) = (accent >> 16 & 255, accent >> 8 & 255, accent & 255);
+    if r * 3 + g * 6 + b > 1_150 { 0x0c0e1a } else { 0xffffff }
 }
 
 #[cfg(test)]
@@ -518,6 +614,45 @@ mod tests {
         o.point_at((300, 300));
         assert!(!o.press() && o.is_pressed(), "elsewhere a press starts a selection");
         assert!(o.drawn.bar.top > 500);
+    }
+
+    #[test]
+    fn several_parts_are_marked_and_then_one_of_two_answers_is_chosen() {
+        let mut shot = Canvas::new(1400, 900).unwrap();
+        shot.pixels_mut().iter_mut().enumerate().for_each(|(i, p)| *p = i as u32);
+        let monitors = vec![Monitor { area: Rect::new(0, 0, 1400, 900), scale: 1.0 }];
+        let mut o = Overlay::new(shot, vec![], monitors, 0x7c8cff, Mode::Image).unwrap();
+        let window = Canvas::new(1400, 900).unwrap();
+        let all = o.draw(true);
+        o.copy_to(window.dc, &all);
+        o.marked = vec![Rect::new(100, 100, 300, 60), Rect::new(100, 400, 500, 80)];
+        // Marked parts are bright, like the selection, while the pointer moves elsewhere.
+        for p in [(800, 600), (150, 120), (700, 300)] {
+            o.point_at(p);
+            let changed = o.draw(false);
+            o.copy_to(window.dc, &changed);
+        }
+        let inside = (100 + 200, 400 + 50);
+        assert_eq!(window.pixel(inside) & 0xff_ffff, o.shot.pixel(inside) & 0xff_ffff, "a marked part is not darkened");
+        o.choosing = true;
+        o.draw(true);
+        let [(one, one_at), (several, several_at)] = o.choice_buttons(&o.drawn.choice);
+        assert!(one && !several);
+        assert!(o.drawn.choice.intersect(&o.bounds()) == o.drawn.choice && o.drawn.selection.is_empty());
+        o.point_at((one_at.left + 5, one_at.top + 5));
+        assert_eq!(o.choice_at(), Some(true));
+        o.point_at((several_at.right - 5, several_at.bottom - 5));
+        assert_eq!(o.choice_at(), Some(false));
+        o.point_at((5, 5));
+        assert_eq!(o.choice_at(), None);
+        // Another mode than screenshots lets go of the marks.
+        o.choosing = false;
+        o.draw(true);
+        let video = o.buttons(&o.drawn.bar).into_iter().find(|b| b.0 == Mode::Video).unwrap().1;
+        o.point_at((video.left + 5, video.top + 5));
+        o.draw(false);
+        o.press();
+        assert!(o.marked.is_empty() && o.mode == Mode::Video);
     }
 
     #[test]

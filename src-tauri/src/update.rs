@@ -37,7 +37,8 @@ pub struct Found {
 }
 
 fn describe(update: &Update) -> Found {
-    let notes: String = update.body.as_deref().unwrap_or_default().trim().chars().take(1_500).collect();
+    // What is new in the last few versions (see scripts/release.mjs), with room to spare.
+    let notes: String = update.body.as_deref().unwrap_or_default().trim().chars().take(8_000).collect();
     Found { version: update.version.clone(), current: update.current_version.clone(), notes }
 }
 

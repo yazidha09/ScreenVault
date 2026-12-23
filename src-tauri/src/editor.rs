@@ -7,7 +7,7 @@
 use crate::snip::Shot;
 use crate::{capture, window, Vault};
 use screenvault_core::pipeline::CapturedFrom;
-use screenvault_core::{imaging, library, Error, Result};
+use screenvault_core::{imaging, library, ocr, private, Error, Result};
 use serde::Serialize;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
@@ -131,6 +131,16 @@ pub fn info(vault: &Vault) -> Option<DraftInfo> {
         fresh: d.original.is_none(),
         name: d.original.as_ref().map(|o| o.1.clone()).unwrap_or_default(),
     })
+}
+
+/// Where the picture shows e-mail addresses, phone numbers, card numbers and the like.
+pub fn private_spots(vault: &Vault) -> Result<Vec<private::Spot>> {
+    // A copy, so that the editor is not held up while the text is read.
+    let shot = vault.draft.lock().unwrap().as_ref().map(|d| (d.shot.rgba.clone(), d.shot.width, d.shot.height));
+    let Some((rgba, width, height)) = shot else { return Err(Error::Invalid("There is no picture open.".into())) };
+    let image = imaging::from_rgba(rgba, width, height)?;
+    let lines = ocr::open(&vault.pipeline.settings().ocr_language)?.words(&image)?;
+    Ok(private::find(&lines))
 }
 
 /// The picture as a BMP file: it only moves within this computer, so packing it would waste time.
