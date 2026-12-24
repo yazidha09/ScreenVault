@@ -90,6 +90,11 @@ of words. Use quotes for an exact phrase.
 **By what they show:** turn it on under Settings, Text and pictures. It needs one download of 208 MB. Your existing
 screenshots are then studied in the background. Try `red car`, `forest at night` or the name of a game, in English.
 
+**With dates:** add a date to the words, such as `receipt yesterday`, `last week`, `march`, `december 15`,
+`since monday`, `3 days ago`, or in French `hier`, `la semaine dernière`, `le 15 décembre`. The date becomes a filter,
+shown as a chip under the search; click its cross to search for the word itself instead. Words in quotes are never
+taken as dates.
+
 **Quick Find:** `Alt+Shift+F` opens a small search window over any program. `Enter` copies the picture, `Ctrl+Enter` its
 text, `Shift+Enter` opens it.
 

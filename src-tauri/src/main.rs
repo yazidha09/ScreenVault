@@ -145,7 +145,9 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         windows: window::Windows::default(),
         updates: update::Updates::default(),
     });
-    apply_shortcuts(app, &settings);
+    if !apply_shortcuts(app, &settings).is_empty() {
+        retry_shortcuts(app);
+    }
     apply_watched_folders(app, &settings.watched_folders);
     build_tray(app)?;
     if !hidden {
@@ -222,6 +224,9 @@ pub fn apply_shortcuts(app: &AppHandle, s: &Settings) -> Vec<(String, String)> {
                 std::thread::sleep(Duration::from_millis(20));
                 registered = register();
             }
+            if registered.is_ok() && !print_screen::is_held() {
+                keep_trying_print_screen(app, action);
+            }
         }
         if let Err(e) = registered {
             eprintln!("shortcut {shortcut}: {e}");
@@ -232,6 +237,45 @@ pub fn apply_shortcuts(app: &AppHandle, s: &Settings) -> Vec<(String, String)> {
     }
     *app.state::<Vault>().shortcut_problems.lock().unwrap() = problems.iter().map(|p| p.1.clone()).collect();
     problems
+}
+
+/// Windows sometimes takes longer than usual to let go of Print Screen after its setting changed; until
+/// then it accepts the registration but never delivers the key. Asks again for a while, in the background.
+fn keep_trying_print_screen(app: &AppHandle, action: fn(&AppHandle)) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        for _ in 0..60 {
+            std::thread::sleep(Duration::from_millis(500));
+            let still_wanted = global_shortcuts(&app.state::<Vault>().pipeline.settings()).iter().any(|g| g.0 == print_screen::KEY);
+            if !still_wanted || print_screen::is_held() {
+                return;
+            }
+            let manager = app.global_shortcut();
+            let _ = manager.unregister(print_screen::KEY);
+            let _ = manager.on_shortcut(print_screen::KEY, move |app, _, event| {
+                if event.state() == ShortcutState::Pressed {
+                    action(app);
+                }
+            });
+        }
+    });
+}
+
+/// Right after signing in, while Windows is still starting, it sometimes refuses every shortcut for a
+/// moment. Asking again a little later then works; the settings page hears when it does.
+fn retry_shortcuts(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        for wait in [3, 7, 15, 30, 60] {
+            std::thread::sleep(Duration::from_secs(wait));
+            let vault = app.state::<Vault>();
+            let failed = apply_shortcuts(&app, &vault.pipeline.settings());
+            let _ = app.emit("settings-changed", commands::view(&app, &vault));
+            if failed.is_empty() {
+                return;
+            }
+        }
+    });
 }
 
 pub fn apply_watched_folders(app: &AppHandle, folders: &[PathBuf]) {

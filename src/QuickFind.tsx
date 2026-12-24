@@ -3,7 +3,8 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { api, CANCELLED, EVERYTHING, type Item, type Section, type SettingsView } from "./api";
 import { Icon } from "./components/Icon";
 import { matchHeading, Thumb } from "./components/Gallery";
-import { briefDate } from "./format";
+import { datesIn } from "./dates";
+import { briefDate, DATE_NAMES } from "./format";
 import { applyView } from "./useSettings";
 
 const RESULTS = 30;
@@ -22,7 +23,10 @@ export function QuickFind() {
   const search = useCallback(async (text: string) => {
     const mine = ++request.current;
     try {
-      const query = { ...EVERYTHING, text, sort: text ? ("relevance" as const) : ("newest" as const) };
+      // "receipt yesterday": the date becomes a filter, as in the main window.
+      const dated = datesIn(text, DATE_NAMES);
+      const words = dated ? dated.text : text;
+      const query = { ...EVERYTHING, text: words, sort: words ? ("relevance" as const) : ("newest" as const), from: dated?.from ?? null, to: dated?.to ?? null };
       const page = await api.search(query, null, RESULTS, true);
       if (mine !== request.current) return;
       setItems(page.items);

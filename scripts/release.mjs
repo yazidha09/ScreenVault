@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { writeManifests } from "./winget.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const arg = (name, fallback) => {
@@ -98,4 +99,9 @@ If something does not work, please [tell me](${repository}/issues/new?template=b
 </details>
 `;
 fs.writeFileSync(path.join(out, "release-notes.txt"), releaseNotes);
-console.log(`Ready in ${out}:\n  ${setup}\n  latest.json\n  release-notes.txt\nSHA-256 ${hash}`);
+// For winget: the same installer, so the same fingerprint once it is published on GitHub.
+const today = new Date().toISOString().slice(0, 10);
+const winget = writeManifests({ version, setup: path.join(out, setup), out: path.join(out, "winget"), date: today });
+console.log(
+  `Ready in ${out}:\n  ${setup}\n  latest.json\n  release-notes.txt\n  ${path.relative(out, winget.folder)}\nSHA-256 ${hash}`,
+);

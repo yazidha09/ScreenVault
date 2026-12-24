@@ -89,6 +89,10 @@ fn take_from(setting: &Entry, before: &Entry) -> windows::core::Result<()> {
     if before.get().is_none() {
         before.set(setting.get().unwrap_or(ABSENT))?;
     }
+    // Writing it again would make Windows hesitate over the key for a moment, for nothing.
+    if setting.get() == Some(0) {
+        return Ok(());
+    }
     setting.set(0)
 }
 

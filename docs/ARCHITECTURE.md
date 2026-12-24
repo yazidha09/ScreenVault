@@ -295,7 +295,8 @@ new version.
 
 The private key never goes into the project or git. Releases are built with `TAURI_SIGNING_PRIVATE_KEY` pointing to it,
 then `node scripts/release.mjs` writes the installer, `latest.json` and the release notes into
-`Downloads/ScreenVault <version>`. All three go into the GitHub release. If the key is lost, installed copies can no
+`Downloads/ScreenVault <version>`, and the winget manifests (`scripts/winget.mjs`) into its `winget` folder, ready for a
+pull request to microsoft/winget-pkgs once the installer is published. All three go into the GitHub release. If the key is lost, installed copies can no
 longer be updated by themselves: keep a copy of it offline.
 
 ## Security

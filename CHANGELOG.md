@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.6
+
+- Search with dates: write "yesterday", "last week", "march", "december 15", "since monday" or in French "hier",
+  "la semaine dernière", "le 15 décembre", "il y a 3 jours" with the words you look for. The date becomes a filter,
+  shown as a chip; its cross searches the word as a word instead. Words in quotes are never taken as dates.
+- Print Screen works right after taking it over from Windows: Windows sometimes needs a few seconds to let go of the
+  key, and ScreenVault now keeps asking until it has it.
+- Shortcuts work after starting the computer: right after signing in, Windows sometimes refuses them for a moment,
+  and ScreenVault now asks again instead of showing "could not be set up" until it is restarted.
+
 ## 0.8.5
 
 - Pins: after a screenshot, a small picture of it stays in the corner of the screen, above everything, until you close

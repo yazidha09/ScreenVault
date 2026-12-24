@@ -51,6 +51,10 @@ interface Props {
   onSort: (s: Sort) => void;
   filters: Filters;
   onFilters: (f: Filters) => void;
+  /** A date written in the search, as understood, or empty. */
+  dated: string;
+  /** Search for that date word as a word instead. */
+  onLiteral: () => void;
   layout: "grid" | "list";
   onLayout: (l: "grid" | "list") => void;
   total: number | null;
@@ -133,6 +137,7 @@ export function Toolbar(p: Props) {
       </div>
       <div className="row sub">
         <div className="chips">
+          {p.dated && <Chip text={p.dated} onClear={p.onLiteral} />}
           {filters.dateLabel && (
             <Chip text={filters.dateLabel} onClear={() => onFilters({ ...filters, from: null, to: null, dateLabel: "", lastDays: null })} />
           )}

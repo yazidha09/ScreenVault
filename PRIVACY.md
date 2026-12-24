@@ -3,7 +3,7 @@
 **Your screenshots stay on your computer.** ScreenVault has no account, no server, no tracking and no ads. I, the maker,
 cannot see your pictures, what you search for, or that you use ScreenVault at all.
 
-*Applies to ScreenVault 0.8.5. Last changed on 23 December 2026.*
+*Applies to ScreenVault 0.8.6. Last changed on 23 December 2026.*
 
 ## What is kept, and where
 

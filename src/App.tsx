@@ -1,6 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
+import { datesIn } from "./dates";
 import { t } from "./i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type ActionId, ACTIONS, actionFor, comboOf, keysFor } from "./actions";
@@ -30,7 +31,7 @@ import { Thanks } from "./components/Thanks";
 import { Update } from "./components/Update";
 import { type Filters, NO_FILTERS, pickAndImport, Toolbar, upToDate } from "./components/Toolbar";
 import { Tour } from "./components/Tour";
-import { daysBefore, number, plural, startOfDay } from "./format";
+import { DATE_NAMES, daysBefore, earlier, later, number, plural, startOfDay } from "./format";
 import { ask, attempt, toast } from "./overlays";
 import { useGallery } from "./useGallery";
 import { cachedSettings, useSettings } from "./useSettings";
@@ -99,6 +100,11 @@ export function App() {
   const [tab, setTab] = useState<Tab>("general");
   const [text, setText] = useState("");
   const [searched, setSearched] = useState("");
+  /** The user asked for a date word in the search to be searched as a word. */
+  const [literal, setLiteral] = useState(false);
+  useEffect(() => setLiteral(false), [searched]);
+  const dated = useMemo(() => (literal ? null : datesIn(searched, DATE_NAMES)), [searched, literal]);
+  const words = dated ? dated.text : searched;
   const [browseSort, setBrowseSort] = useState<Sort>("newest");
   const [searchSort, setSearchSort] = useState<Sort>("relevance");
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
@@ -131,17 +137,17 @@ export function App() {
 
   const query = useMemo<Query>(
     () => ({
-      text: searched,
-      sort: searched ? searchSort : browseSort,
+      text: words,
+      sort: words ? searchSort : browseSort,
       collectionId: view.page === "collection" ? view.id : null,
       tagId: view.page === "tag" ? view.id : null,
       favorites: view.page === "favorites",
       importedSince: view.page === "recent" ? daysBefore(startOfDay(Date.now()), RECENT_DAYS - 1) : null,
       formats: filters.formats,
-      from: filters.from,
-      to: filters.to,
+      from: later(filters.from, dated?.from),
+      to: earlier(filters.to, dated?.to),
     }),
-    [searched, searchSort, browseSort, view, filters],
+    [words, dated, searchSort, browseSort, view, filters],
   );
   const gallery = useGallery(query, browsing);
   const { items, refresh, remove, patch } = gallery;
@@ -595,7 +601,9 @@ export function App() {
             searchRef={searchRef}
             searchKeys={keysFor("search", keys)}
             query={query}
-            onSort={searched ? setSearchSort : setBrowseSort}
+            onSort={words ? setSearchSort : setBrowseSort}
+            dated={dated?.label ?? ""}
+            onLiteral={() => setLiteral(true)}
             filters={filters}
             onFilters={(f) => {
               setFilters(f);

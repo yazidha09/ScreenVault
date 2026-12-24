@@ -31,6 +31,14 @@ const monthName = new Intl.DateTimeFormat(locale, { month: "long", year: "numeri
 const monthOnly = new Intl.DateTimeFormat(locale, { month: "long" });
 
 export const longDate = (ms: number) => full.format(ms);
+const weekday = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "short" });
+
+/** How dates written in a search are named on their chip: "March 2026", "Monday, Dec 21". */
+export const DATE_NAMES = { month: (year: number, m: number) => month(year, m), day: (ms: number) => weekday.format(ms) };
+
+/** The later of two starts and the earlier of two ends, either of which may be missing. */
+export const later = (a: number | null, b: number | null | undefined) => (a === null ? (b ?? null) : b == null ? a : Math.max(a, b));
+export const earlier = (a: number | null, b: number | null | undefined) => (a === null ? (b ?? null) : b == null ? a : Math.min(a, b));
 export const month = (year: number, m: number) => monthName.format(new Date(year, m - 1, 1));
 export const monthOfYear = (m: number) => monthOnly.format(new Date(2000, m - 1, 1));
 

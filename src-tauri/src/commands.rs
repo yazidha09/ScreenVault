@@ -496,7 +496,7 @@ pub struct SettingsView {
     interface_language: &'static str,
 }
 
-fn view(app: &AppHandle, v: &Vault) -> SettingsView {
+pub(crate) fn view(app: &AppHandle, v: &Vault) -> SettingsView {
     let settings = v.pipeline.settings();
     let mut problems = v.watch_problems.lock().unwrap().clone();
     problems.extend(v.shortcut_problems.lock().unwrap().clone());
