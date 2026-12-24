@@ -1,0 +1,181 @@
+<!doctype html>
+<!--
+  How many times ScreenVault was downloaded, from GitHub's own public counts. Open this file in a browser.
+  It asks api.github.com for the releases and the repository, nothing else; no login, no token. ScreenVault
+  itself counts nothing and sends nothing.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ScreenVault downloads</title>
+<style>
+  :root { --bg: #0c0d10; --surface: #17191e; --line: #2a2d35; --text: #e8e9ec; --muted: #9a9fab; --accent: #7c8cff; }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #eceef2; --surface: #ffffff; --line: #e1e4ea; --text: #16181d; --muted: #5f6573; --accent: #5b6cf0; }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); padding: 32px; }
+  main { max-width: 980px; margin: 0 auto; display: grid; gap: 18px; }
+  header { display: flex; align-items: center; gap: 14px; }
+  header h1 { font-size: 22px; font-weight: 700; }
+  header .grow { flex: 1; }
+  header small { color: var(--muted); font-size: 13px; }
+  button { font: inherit; font-size: 13px; padding: 7px 14px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .tile { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+  .tile b { display: block; font-size: 34px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .tile span { color: var(--muted); font-size: 13px; }
+  .tile em { display: block; font-style: normal; color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; position: relative; }
+  .card h2 { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+  .card p { color: var(--muted); font-size: 13px; }
+  svg { display: block; width: 100%; height: auto; margin-top: 10px; overflow: visible; }
+  .axis { fill: var(--muted); font-size: 12px; }
+  .grid { stroke: var(--line); stroke-width: 1; }
+  .bar { fill: var(--accent); pointer-events: none; }
+  .hit { fill: transparent; cursor: default; }
+  .hit:hover + .bar, .bar.on { opacity: 0.82; }
+  .label { fill: var(--text); font-size: 12px; font-weight: 600; }
+  .tip { position: absolute; pointer-events: none; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; font-size: 13px; line-height: 1.5; box-shadow: 0 8px 24px #0005; opacity: 0; transition: opacity 0.1s; }
+  .tip b { display: block; }
+  details { font-size: 13px; }
+  summary { cursor: pointer; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; }
+  td.n, th.n { text-align: right; }
+  .error { color: #ff7b7b; }
+  footer { color: var(--muted); font-size: 12px; }
+  @media (max-width: 700px) { .tiles { grid-template-columns: repeat(2, 1fr); } body { padding: 16px; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>ScreenVault downloads</h1>
+    <span class="grow"></span>
+    <small id="when"></small>
+    <button id="refresh">Refresh</button>
+  </header>
+
+  <section class="tiles" aria-label="Totals">
+    <div class="tile"><b id="t-setup">–</b><span>Setup downloads</span><em>All versions, from GitHub and winget</em></div>
+    <div class="tile"><b id="t-checks">–</b><span>Update checks</span><em>Installed copies asking for news, at most once a day each</em></div>
+    <div class="tile"><b id="t-stars">–</b><span>Stars</span><em id="t-watch"></em></div>
+    <div class="tile"><b id="t-forks">–</b><span>Forks</span><em id="t-issues"></em></div>
+  </section>
+
+  <section class="card">
+    <h2>Setup downloads per version</h2>
+    <p>Each bar is one release. Point at a bar for its numbers.</p>
+    <svg id="chart" viewBox="0 0 900 300" role="img" aria-label="Setup downloads per version"></svg>
+    <div class="tip" id="tip"></div>
+  </section>
+
+  <section class="card">
+    <details>
+      <summary>Show as a table</summary>
+      <table>
+        <thead><tr><th>Version</th><th>Published</th><th class="n">Setup downloads</th><th class="n">Update checks</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </details>
+  </section>
+
+  <footer>
+    Counts come from GitHub's public release statistics. A download counts each time someone fetches the file, so one
+    person downloading twice counts twice. Update checks only exist from 0.8.2 on. ScreenVault itself sends nothing.
+    Page views of the repository are under Insights → Traffic on GitHub (last 14 days, only you can see them).
+  </footer>
+</main>
+
+<script>
+const REPO = "yazidha09/ScreenVault";
+const $ = (id) => document.getElementById(id);
+const nf = new Intl.NumberFormat();
+const date = (iso) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+
+async function load() {
+  $("when").textContent = "Loading…";
+  try {
+    const [releases, repo] = await Promise.all(
+      [`https://api.github.com/repos/${REPO}/releases?per_page=100`, `https://api.github.com/repos/${REPO}`].map(async (u) => {
+        const r = await fetch(u, { headers: { Accept: "application/vnd.github+json" } });
+        if (!r.ok) throw new Error(r.status === 403 ? "GitHub limits how often it answers (60 times an hour). Try again later." : `GitHub answered ${r.status}.`);
+        return r.json();
+      }),
+    );
+    const list = releases
+      .filter((r) => !r.draft)
+      .map((r) => ({
+        tag: r.tag_name,
+        published: r.published_at,
+        setup: r.assets.filter((a) => a.name.endsWith("-setup.exe")).reduce((s, a) => s + a.download_count, 0),
+        checks: r.assets.find((a) => a.name === "latest.json")?.download_count ?? null,
+      }))
+      .sort((a, b) => new Date(a.published) - new Date(b.published));
+    show(list, repo);
+    $("when").textContent = "Updated " + new Date().toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  } catch (e) {
+    $("when").innerHTML = `<span class="error">${e.message}</span>`;
+  }
+}
+
+function show(list, repo) {
+  $("t-setup").textContent = nf.format(list.reduce((s, r) => s + r.setup, 0));
+  $("t-checks").textContent = nf.format(list.reduce((s, r) => s + (r.checks ?? 0), 0));
+  $("t-stars").textContent = nf.format(repo.stargazers_count);
+  $("t-forks").textContent = nf.format(repo.forks_count);
+  $("t-watch").textContent = `${nf.format(repo.subscribers_count)} watching`;
+  const open = repo.open_issues_count;
+  $("t-issues").textContent = `${nf.format(open)} open ${open === 1 ? "issue or pull request" : "issues and pull requests"}`;
+  $("rows").innerHTML = [...list]
+    .reverse()
+    .map((r) => `<tr><td>${r.tag}</td><td>${date(r.published)}</td><td class="n">${nf.format(r.setup)}</td><td class="n">${r.checks === null ? "–" : nf.format(r.checks)}</td></tr>`)
+    .join("");
+  chart(list);
+}
+
+function chart(list) {
+  const svg = $("chart"), W = 900, H = 300, left = 44, right = 10, top = 22, bottom = 34;
+  const max = Math.max(1, ...list.map((r) => r.setup));
+  // A round top for the scale: 1, 2 or 5 times a power of ten.
+  const stepRaw = max / 4, pow = Math.pow(10, Math.floor(Math.log10(stepRaw)));
+  const step = [1, 2, 5, 10].map((m) => m * pow).find((s) => s >= stepRaw) || pow;
+  const top_ = Math.max(step, Math.ceil(max / step) * step);
+  const y = (v) => top + (H - top - bottom) * (1 - v / top_);
+  const slot = (W - left - right) / list.length, bw = Math.min(56, slot * 0.55);
+  let s = "";
+  for (let v = 0; v <= top_; v += step) {
+    s += `<line class="grid" x1="${left}" x2="${W - right}" y1="${y(v)}" y2="${y(v)}"/><text class="axis" x="${left - 8}" y="${y(v) + 4}" text-anchor="end">${nf.format(v)}</text>`;
+  }
+  list.forEach((r, i) => {
+    const x = left + slot * i + (slot - bw) / 2, h = y(0) - y(r.setup), rad = Math.min(4, h);
+    // Rounded at the top only, anchored to the baseline.
+    const path = h <= 0 ? "" : `M${x},${y(0)} V${y(r.setup) + rad} Q${x},${y(r.setup)} ${x + rad},${y(r.setup)} H${x + bw - rad} Q${x + bw},${y(r.setup)} ${x + bw},${y(r.setup) + rad} V${y(0)} Z`;
+    s += `<rect class="hit" data-i="${i}" x="${left + slot * i}" y="${top}" width="${slot}" height="${H - top - bottom}"/>`;
+    s += `<path class="bar" d="${path}"/>`;
+    s += `<text class="axis" x="${x + bw / 2}" y="${H - 12}" text-anchor="middle">${r.tag}</text>`;
+    // Only the newest version carries its number; the others show it on hover.
+    if (i === list.length - 1) s += `<text class="label" x="${x + bw / 2}" y="${y(r.setup) - 7}" text-anchor="middle">${nf.format(r.setup)}</text>`;
+  });
+  svg.innerHTML = s;
+  const tip = $("tip"), card = svg.parentElement;
+  svg.querySelectorAll(".hit").forEach((hit) => {
+    hit.addEventListener("pointermove", (e) => {
+      const r = list[+hit.dataset.i], box = card.getBoundingClientRect();
+      tip.innerHTML = `<b>${r.tag}</b>${nf.format(r.setup)} setup downloads<br>${r.checks === null ? "No update checks (before 0.8.2)" : nf.format(r.checks) + " update checks"}<br><span style="color:var(--muted)">Published ${date(r.published)}</span>`;
+      tip.style.opacity = 1;
+      tip.style.left = Math.min(e.clientX - box.left + 14, box.width - 230) + "px";
+      tip.style.top = e.clientY - box.top + 14 + "px";
+    });
+    hit.addEventListener("pointerleave", () => (tip.style.opacity = 0));
+  });
+}
+
+$("refresh").addEventListener("click", load);
+load();
+</script>
+</body>
+</html>

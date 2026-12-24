@@ -1,0 +1,38 @@
+# Counts how often the installer was downloaded, for the badge in the README. Only the setup files count:
+# latest.json is fetched by installed copies looking for updates, which are not downloads. The number goes to
+# the `badges` branch, a single commit replaced each time, so that main stays free of counter commits.
+name: Download count
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  release:
+    types: [published]
+  push:
+    branches: [main]
+    paths: [.github/workflows/downloads.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Count and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          total=$(gh api --paginate "repos/$REPO/releases?per_page=100" \
+            --jq '[.[].assets[] | select(.name | endswith("-setup.exe")) | .download_count] | add // 0' \
+            | awk '{ s += $1 } END { print s + 0 }')
+          echo "Setup downloads: $total"
+          mkdir badge && cd badge
+          printf '{"schemaVersion":1,"label":"downloads","message":"%s","color":"7c8cff"}\n' "$total" > downloads.json
+          git init -q -b badges
+          git add downloads.json
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Download count: $total"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" badges

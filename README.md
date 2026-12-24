@@ -10,6 +10,8 @@ Fast, free and private, for Windows. No account, nothing is uploaded.
 
 ### [⬇ Download for Windows](https://github.com/yazidha09/ScreenVault/releases/latest)
 
+[![Downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fyazidha09%2FScreenVault%2Fbadges%2Fdownloads.json)](https://github.com/yazidha09/ScreenVault/releases)
+
 [Before you install](#before-you-install) · [First steps](#first-steps) · [Questions](#questions) · [Privacy](PRIVACY.md) · [Full guide](docs/GUIDE.md)
 
 <img src="docs/images/demo.gif" width="820" alt="Typing “red car” finds the screenshot of a red car, although no text in it says so">
