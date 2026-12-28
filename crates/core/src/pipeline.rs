@@ -12,7 +12,7 @@ use crate::error::{invalid, Error, Result};
 use crate::library::NewScreenshot;
 use crate::pictures::Pictures;
 use crate::settings::{ImportMode, Settings};
-use crate::{facts, imaging, library, ocr, organize, storage};
+use crate::{document, facts, imaging, library, ocr, organize, storage};
 use crossbeam_channel::{bounded, Receiver, RecvTimeoutError, Sender};
 use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
@@ -527,7 +527,7 @@ impl Inner {
         let Some(format) = imaging::sniff(&header) else {
             return invalid("not a supported image");
         };
-        if origin == Origin::Watch && self.is_last_capture(path) {
+        if origin == Origin::Watch && format != "pdf" && self.is_last_capture(path) {
             return Ok(Outcome::Skipped);
         }
 
@@ -536,7 +536,8 @@ impl Inner {
         let captured_at = storage::date_from_name(&name).unwrap_or(mtime.min(created));
         let settings = self.settings();
         let in_storage = path.starts_with(&settings.storage_dir);
-        let copy = settings.import_mode == ImportMode::Copy && !in_storage;
+        // Documents are searched where they are: they are not screenshots, and copies would double their size.
+        let copy = settings.import_mode == ImportMode::Copy && !in_storage && format != "pdf";
         let stored = if copy {
             let dir = storage::month_dir(&settings.storage_dir, captured_at);
             self.store(&dir, &name, &mut header.as_slice().chain(file))?
@@ -773,6 +774,7 @@ impl Inner {
             *engine = Some((key, ocr::open(&language)?));
         }
         let text = match engine {
+            Some((_, e)) if document::has_pdf_extension(path) => read_pdf(e.as_ref(), path)?,
             Some((_, e)) => e.recognize(&imaging::decode(path)?)?,
             None => return Err(Error::Ocr("engine unavailable".into())),
         };
@@ -919,6 +921,24 @@ impl Inner {
     }
 }
 
+/// The text of a PDF, page after page, between them `document::PAGE_BREAK`. A page that cannot be drawn
+/// stays empty, so that the others keep their numbers.
+fn read_pdf(engine: &dyn ocr::OcrEngine, path: &Path) -> Result<String> {
+    let doc = document::Document::open(path)?;
+    let pages = doc.pages()?.min(document::MAX_PAGES);
+    let mut text = Vec::with_capacity(pages as usize);
+    for page in 0..pages {
+        text.push(match doc.render(page, document::READ_WIDTH) {
+            Ok(picture) => engine.recognize(&picture)?.replace(document::PAGE_BREAK, " "),
+            Err(e) => {
+                eprintln!("page {} of {}: {e}", page + 1, path.display());
+                String::new()
+            }
+        });
+    }
+    Ok(text.join(&document::PAGE_BREAK.to_string()))
+}
+
 fn file_name(p: &Path) -> String {
     p.file_name().unwrap_or_default().to_string_lossy().into_owned()
 }
@@ -938,7 +958,7 @@ fn scan(batch: &Arc<Batch>, path: &Path, is_root: bool) {
             Ok(entries) => entries.flatten().for_each(|e| scan(batch, &e.path(), false)),
             Err(e) => batch.fail(path, e),
         }
-    } else if imaging::has_image_extension(path) {
+    } else if imaging::has_image_extension(path) || document::has_pdf_extension(path) && pdfs_wanted(batch, is_root) {
         // Links are followed only when chosen explicitly, so folder loops are impossible.
         if meta.is_symlink() && !is_root {
             return;
@@ -948,6 +968,11 @@ fn scan(batch: &Arc<Batch>, path: &Path, is_root: bool) {
     } else if is_root {
         batch.fail(path, "not a supported image");
     }
+}
+
+/// PDFs come along when they are to be searched, or when the user picked one.
+fn pdfs_wanted(batch: &Batch, is_root: bool) -> bool {
+    is_root && batch.origin == Origin::User || batch.inner.settings().search_pdfs
 }
 
 fn spawn(name: &str, f: impl FnOnce() + Send + 'static) -> Result<()> {

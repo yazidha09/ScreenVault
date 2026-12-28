@@ -10,6 +10,7 @@ import {
   EVERYTHING,
   type ImportSummary,
   type Item,
+  isPdf,
   isVideo,
   type LabelKind,
   type Labels,
@@ -444,7 +445,7 @@ export function App() {
     captureScreen: () => attempt(api.capture("screen")),
     recordVideo: () => attempt(api.capture("video")),
     recordGif: () => attempt(api.capture("gif")),
-    draw: one && !isVideo(one) ? () => attempt(api.edit(one.id)) : undefined,
+    draw: one && !isVideo(one) && !isPdf(one) ? () => attempt(api.edit(one.id)) : undefined,
     importFiles: () => pickAndImport(false),
     importFolder: () => pickAndImport(true),
     paste: async () => {
@@ -465,7 +466,7 @@ export function App() {
         }
       : undefined,
     copyText: has ? copyText : undefined,
-    copySmaller: one && !isVideo(one) ? () => copySmaller(one.id) : undefined,
+    copySmaller: one && !isVideo(one) && !isPdf(one) ? () => copySmaller(one.id) : undefined,
     pinItem: one && (() => pinItem(one.id)),
     openFile: one && (() => attempt(api.openFile(one.id))),
     reveal: one && (() => attempt(api.reveal(one.id))),
@@ -705,7 +706,7 @@ export function App() {
           onDelete={(managed) => void deleteItems([one.id], managed)}
           onRename={() => void rename()}
           onFavorite={() => void toggleFavorite([one.id])}
-          onDraw={isVideo(one) ? undefined : () => void attempt(api.edit(one.id))}
+          onDraw={isVideo(one) || isPdf(one) ? undefined : () => void attempt(api.edit(one.id))}
           onLabelsChanged={loadLabels}
         />
       )}
@@ -744,7 +745,7 @@ export function App() {
       )}
       {pdf && <PdfDialog ids={pdf} onClose={() => setPdf(null)} />}
       {touring && <Tour hook={hook} onClose={() => setTouring(false)} />}
-      <Update quiet={touring} version={hook.view?.version} onOpen={setOffering} />
+      <Update quiet={touring} version={hook.view?.version} portable={!!hook.view?.portable} onOpen={setOffering} />
       <Thanks hook={hook} quiet={touring || offering || overlay !== null || zoomed !== null} />
       {dropping && (
         <div className="dropzone">

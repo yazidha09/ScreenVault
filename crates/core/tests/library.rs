@@ -6,7 +6,7 @@ use screenvault_core::pipeline::{CaptureTag, CapturedFrom, Event, ImportSummary,
 use screenvault_core::search::{Cursor, Query, Searcher, Sort};
 use screenvault_core::settings::{ImportMode, Settings};
 use screenvault_core::saved::SavedSearch;
-use screenvault_core::{backup, duplicates, library, rules, saved, Error};
+use screenvault_core::{backup, duplicates, library, moved, rules, saved, Error};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex};
@@ -747,4 +747,65 @@ fn nothing_is_processed_before_the_start() {
         assert!(Instant::now() < end);
         std::thread::sleep(Duration::from_millis(10));
     }
+}
+
+#[test]
+fn library_follows_its_folder() {
+    let app = App::new(|_| {});
+    let here = app.dir.path().to_path_buf();
+    assert_eq!(moved::follow(&app.db, &here).unwrap(), None, "the first time, nothing moves");
+    app.pipeline.settings().save(&app.db).unwrap();
+    app.import(app.image("in/a.png", 1));
+    let path = || app.db.read(|c| Ok(c.query_row("SELECT file_path FROM screenshots", [], |r| r.get::<_, String>(0))?)).unwrap();
+    assert!(Path::new(&path()).starts_with(here.join("store")));
+
+    // As if the drive came back under another letter.
+    let there = here.with_file_name(format!("{}-moved", here.file_name().unwrap().to_string_lossy()));
+    assert_eq!(moved::follow(&app.db, &there).unwrap(), Some(here.clone()));
+    assert!(Path::new(&path()).starts_with(there.join("store")), "{}", path());
+    let settings = Settings::load(&app.db, &there).unwrap();
+    assert_eq!(settings.storage_dir, there.join("store"));
+    assert_eq!(settings.cache_dir, there.join("cache"));
+    assert_eq!(moved::follow(&app.db, &there).unwrap(), None, "once is enough");
+}
+
+#[cfg(windows)]
+#[test]
+fn pdfs_are_read_page_by_page() {
+    if screenvault_core::ocr::languages().iter().all(|l| !l.tag.starts_with("en")) {
+        eprintln!("skipped: English recognition is not installed");
+        return;
+    }
+    // Made of two screenshots, like a scan: its text is only pictures.
+    let maker = App::new(|_| {});
+    maker.import(fixtures().join("invoice.png"));
+    maker.import(fixtures().join("java-error.png"));
+    let docs = maker.path("docs");
+    std::fs::create_dir_all(&docs).unwrap();
+    let ids = [maker.id("invoice.png"), maker.id("java-error.png")];
+    screenvault_core::pdf::make(&maker.db, &ids, &docs.join("scan.pdf"), screenvault_core::pdf::PageSize::A4, &|_, _| {})
+        .unwrap();
+
+    let app = App::new(|s| {
+        s.ocr_enabled = true;
+        s.ocr_language = "en-US".into();
+    });
+    app.import(docs.clone());
+    assert!(app.names(Query::default()).is_empty(), "left out while searching PDFs is off");
+
+    let mut settings = app.pipeline.settings();
+    settings.search_pdfs = true;
+    app.pipeline.update_settings(settings).unwrap();
+    app.import(docs.clone());
+    assert_eq!(app.find("NullPointerException"), ["scan.pdf"]);
+    let page = |text: &str| {
+        let q = Query { text: text.into(), ..Default::default() };
+        app.search.page(&app.db, &q, None, 10).unwrap().items[0].page
+    };
+    assert_eq!(page("total amount"), Some(1));
+    assert_eq!(page("NullPointerException"), Some(2));
+    let (path, format) = library::locate(&app.db, app.id("scan.pdf")).unwrap();
+    assert_eq!((path, format.as_str()), (docs.join("scan.pdf"), "pdf"), "searched where it is, not copied");
+    let detail = library::detail(&app.db, app.id("scan.pdf")).unwrap();
+    assert!(detail.item.width > detail.item.height / 2, "the first page stands for it: {}x{}", detail.item.width, detail.item.height);
 }

@@ -40,9 +40,22 @@ export interface Item {
   /** Length in ms, for recordings. */
   duration: number | null;
   snippet?: string;
+  /** Of a PDF, the page the snippet is on, from 1. */
+  page?: number;
 }
 
 export const isVideo = (i: Item) => i.fileFormat === "mp4";
+export const isPdf = (i: Item) => i.fileFormat === "pdf";
+
+/** The text of a PDF keeps its pages apart with this. */
+const PAGE_BREAK = "\f";
+const PAGE_LINE = /\n*— Page \d+ —\n?/g;
+/** That text as it is shown and edited: a line above each page. */
+export const pagesShown = (text: string) =>
+  text.includes(PAGE_BREAK) ? text.split(PAGE_BREAK).map((p, i) => `— Page ${i + 1} —\n${p}`).join("\n\n") : text;
+/** And back, after editing. */
+export const pagesKept = (text: string) =>
+  text.startsWith("— Page 1 —") ? text.split(PAGE_LINE).slice(1).join(PAGE_BREAK) : text;
 
 /** Something in a picture that can be acted on. */
 export interface Fact {
@@ -144,6 +157,7 @@ export interface Settings {
   importMode: "copy" | "reference";
   skipExactDuplicates: boolean;
   watchedFolders: string[];
+  searchPdfs: boolean;
   ocrEnabled: boolean;
   ocrLanguage: string;
   keepInTray: boolean;
@@ -233,11 +247,13 @@ export interface SettingsView {
   problems: string[];
   storageCloud: string | null;
   launchAtLogin: boolean;
+  /** Everything is kept next to the program, which is updated by downloading it again. */
+  portable: boolean;
   version: string;
   /** "en" or "fr": the user's choice, or Windows' own language. */
   interfaceLanguage: string;
 }
-export type ProjectPage = "repo" | "bug" | "idea" | "privacy";
+export type ProjectPage = "repo" | "bug" | "idea" | "privacy" | "download";
 export interface Stats {
   screenshots: number;
   originalBytes: number;
@@ -317,6 +333,7 @@ export const api = {
   copyImage: (id: number) => invoke<void>("copy_image", { id }),
   copyText: (text: string) => invoke<void>("copy_text", { text }),
   pinItem: (id: number) => invoke<void>("pin_item", { id }),
+  pdfPages: (id: number) => invoke<number>("pdf_pages", { id }),
   ocrAddable: () => invoke<{ tag: string; name: string }[]>("ocr_addable"),
   addOcrLanguage: (tag: string) => invoke<{ tag: string; name: string }[]>("add_ocr_language", { tag }),
   pastePick: (id: number, paste: boolean) => invoke<void>("paste_pick", { id, paste }),
@@ -360,4 +377,6 @@ export const api = {
 const media = navigator.userAgent.includes("Windows") ? "http://sv.localhost" : "sv://localhost";
 export const thumbUrl = (id: number) => `${media}/thumb/${id}`;
 export const fullUrl = (id: number) => `${media}/full/${id}`;
+/** A page of a PDF, from 1. */
+export const pageUrl = (id: number, page: number) => `${media}/page/${id}/${page}`;
 export const draftUrl = (n: number) => `${media}/draft/${n}`;

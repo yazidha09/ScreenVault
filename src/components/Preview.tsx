@@ -4,11 +4,15 @@ import {
   type Detail,
   type Fact,
   fullUrl,
+  isPdf,
   isVideo,
   type Item,
   type Label,
   type LabelKind,
   type Labels,
+  pageUrl,
+  pagesKept,
+  pagesShown,
   thumbUrl,
 } from "../api";
 import { bytes, clock, longDate } from "../format";
@@ -62,6 +66,7 @@ export function Preview({ item, labels, onClose, onStep, onZoom, onDelete, onRen
   // Text and status arrive while processing, so reload when the item changes state.
   useEffect(() => void load(), [load, item.status, item.filename, labels]);
   useEffect(() => setFailed(false), [id]);
+  const broken = useCallback(() => setFailed(true), []);
 
   const d = detail?.id === id ? detail : null;
   const action = (icon: IconName, title: string, run: () => void, disabled = false) => (
@@ -86,14 +91,16 @@ export function Preview({ item, labels, onClose, onStep, onZoom, onDelete, onRen
           <Icon name="star" filled={item.favorite} />
         </button>
         {onDraw && action("edit", "Draw or blur", onDraw, !d?.fileExists)}
-        {action("copy", isVideo(item) ? "Copy video file" : "Copy image", async () => {
-          if ((await attempt(api.copyImage(id).then(() => true))) === true) toast(isVideo(item) ? "Video copied" : "Image copied");
+        {action("copy", isVideo(item) ? "Copy video file" : isPdf(item) ? "Copy PDF file" : "Copy image", async () => {
+          if ((await attempt(api.copyImage(id).then(() => true))) === true) {
+            toast(isVideo(item) ? "Video copied" : isPdf(item) ? "PDF copied" : "Image copied");
+          }
         }, !d?.fileExists)}
         {action("pin", "Pin to screen", () => void pinItem(id), !d?.fileExists)}
         <Popover label="More" button={<Icon name="more" />} className="icon">
           {(close) => (
             <div className="menu">
-              {!isVideo(item) && (
+              {!isVideo(item) && !isPdf(item) && (
                 <button disabled={!d?.fileExists} onClick={() => (close(), void copySmaller(id))}>
                   <Icon name="shrink" size={16} />
                   Copy smaller
@@ -118,6 +125,8 @@ export function Preview({ item, labels, onClose, onStep, onZoom, onDelete, onRen
           <div className="stage">
             <video key={id} src={fullUrl(id)} poster={thumbUrl(id)} controls loop onError={() => setFailed(true)} />
           </div>
+        ) : isPdf(item) && !failed && d?.fileExists !== false ? (
+          <Pages key={id} item={item} onFailed={broken} />
         ) : (
         <button className="stage" onClick={onZoom} title="View full size" aria-label="View full size">
           {failed ? (
@@ -202,6 +211,47 @@ export function Preview({ item, labels, onClose, onStep, onZoom, onDelete, onRen
   );
 }
 
+/** The pages of a PDF, one at a time, starting with the one a search found. */
+function Pages({ item, onFailed }: { item: Item; onFailed: () => void }) {
+  const [page, setPage] = useState(item.page ?? 1);
+  const [pages, setPages] = useState<number | null>(null);
+  useEffect(() => setPage(item.page ?? 1), [item.page]);
+  useEffect(() => {
+    let live = true;
+    api.pdfPages(item.id).then(
+      (n) => live && setPages(n),
+      () => live && onFailed(),
+    );
+    return () => void (live = false);
+  }, [item.id, onFailed]);
+  const go = (to: number) => setPage(Math.max(1, pages ? Math.min(pages, to) : to));
+  return (
+    <div className="stage pdf">
+      <img
+        key={page}
+        src={pageUrl(item.id, page)}
+        alt={`Page ${page}`}
+        style={page === 1 && item.width ? { aspectRatio: `${item.width} / ${item.height}`, backgroundImage: `url(${thumbUrl(item.id)})` } : undefined}
+        onError={onFailed}
+      />
+      <div className="pages">
+        <button className="icon" title="Previous page" aria-label="Previous page" disabled={page <= 1} onClick={() => go(page - 1)}>
+          <Icon name="left" size={16} />
+        </button>
+        <span>{pages ? `Page ${page} of ${pages}` : `Page ${page}`}</span>
+        <button className="icon" title="Next page" aria-label="Next page" disabled={pages === null || page >= pages} onClick={() => go(page + 1)}>
+          <Icon name="right" size={16} />
+        </button>
+        <span className="spacer" />
+        <button onClick={() => void attempt(api.openFile(item.id))}>
+          <Icon name="open" size={15} />
+          Open in PDF reader
+        </button>
+      </div>
+    </div>
+  );
+}
+
 const FACT_ICONS: Record<Fact["kind"], IconName> = { link: "link", email: "mail", phone: "phone", wifi: "wifi", text: "code" };
 const FACT_ACTIONS: Partial<Record<Fact["kind"], string>> = { link: "Open", email: "Write", phone: "Call" };
 
@@ -248,12 +298,13 @@ function Facts({ facts }: { facts: Fact[] }) {
 
 function TextSection({ detail, onSaved }: { detail: Detail; onSaved: () => void }) {
   const [draft, setDraft] = useState<string | null>(null);
-  const text = detail.ocrText;
+  const text = detail.ocrText === null ? null : pagesShown(detail.ocrText);
+  const pdf = detail.fileFormat === "pdf";
   const reading = detail.status === "pending" || detail.status === "ocr";
   return (
     <section>
       <header>
-        <h3>Text in image</h3>
+        <h3>{pdf ? "Text in PDF" : "Text in image"}</h3>
         {draft === null && (
           <>
             {text && (
@@ -284,7 +335,7 @@ function TextSection({ detail, onSaved }: { detail: Detail; onSaved: () => void 
             <button
               className="primary"
               onClick={async () => {
-                await attempt(api.setText(detail.id, draft));
+                await attempt(api.setText(detail.id, pagesKept(draft)));
                 setDraft(null);
                 onSaved();
               }}
@@ -297,7 +348,15 @@ function TextSection({ detail, onSaved }: { detail: Detail; onSaved: () => void 
         <pre className="selectable">{text}</pre>
       ) : (
         <p className="hint">
-          {reading ? "Reading text…" : text === "" ? "No text found in this image." : "Text has not been read for this image."}
+          {reading
+            ? pdf
+              ? "Reading every page…"
+              : "Reading text…"
+            : text === ""
+              ? pdf
+                ? "No text found in this PDF."
+                : "No text found in this image."
+              : "Text has not been read for this image."}
         </p>
       )}
     </section>

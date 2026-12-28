@@ -73,6 +73,10 @@ pub fn get(app: &AppHandle, label: &str) -> tauri::Result<WebviewWindow> {
     if let Some(args) = config.additional_browser_args.as_deref() {
         builder = builder.additional_browser_args(args);
     }
+    // And the same profile: the portable copy keeps it next to itself instead of in AppData.
+    if let Some(dir) = crate::portable::program_data() {
+        builder = builder.data_directory(dir.join("WebView"));
+    }
     builder.build()
 }
 

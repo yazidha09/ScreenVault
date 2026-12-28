@@ -25,6 +25,9 @@ pub struct Item {
     pub duration: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub snippet: Option<String>,
+    /// Of a PDF, the page the snippet is on, from 1.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page: Option<u32>,
 }
 
 pub(crate) const ITEM_COLUMNS: &str =
@@ -46,6 +49,7 @@ pub(crate) fn item_from_row(r: &Row) -> rusqlite::Result<Item> {
         favorite: r.get(8)?,
         duration: r.get(9)?,
         snippet: None,
+        page: None,
     })
 }
 

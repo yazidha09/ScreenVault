@@ -22,7 +22,8 @@ export function Tour({ hook, onClose }: { hook: SettingsHook; onClose: () => voi
   );
   const [at, setAt] = useState(0);
   const [taken, setTaken] = useState(false);
-  const [autostart, setAutostart] = useState(true);
+  // The portable copy may be on a drive that is not always there: it only starts with Windows if asked.
+  const [autostart, setAutostart] = useState(!hook.view?.portable);
   const [busy, setBusy] = useState(false);
   const step = steps[at];
   const dialog = useRef<HTMLDialogElement>(null);

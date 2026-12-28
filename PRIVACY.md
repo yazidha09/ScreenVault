@@ -3,7 +3,7 @@
 **Your screenshots stay on your computer.** ScreenVault has no account, no server, no tracking and no ads. I, the maker,
 cannot see your pictures, what you search for, or that you use ScreenVault at all.
 
-*Applies to ScreenVault 0.8.6. Last changed on 23 December 2026.*
+*Applies to ScreenVault 0.8.7. Last changed on 28 December 2026.*
 
 ## What is kept, and where
 
@@ -18,6 +18,12 @@ Everything is in the folder `ScreenVault` in your user folder (for example `C:\U
 
 If you turn on picture search, a description of each picture in numbers is kept there, too. The model that makes it is in
 `AppData\Local\com.screenvault.desktop`, together with the files Windows needs to draw the window.
+
+If you turn on searching inside PDFs, the text of their pages is kept there as well. The PDFs themselves stay where they
+are.
+
+The portable ScreenVault keeps all of this, the model and the window files included, in the `Data` folder next to it
+instead, and nothing in your user folder or in `AppData`.
 
 These files are **not encrypted**. Anyone who can use your Windows account can open them, like your other documents.
 
@@ -48,6 +54,10 @@ Without internet, everything else works as usual.
 
 - It does not watch what you type or copy. The clipboard is read only when you press Paste, or when you use the Windows
   snipping tool through ScreenVault.
+- One exception, when Print Screen is ScreenVault's key and a window that runs as administrator is in front: Windows
+  then copies the screen to the clipboard instead of telling ScreenVault about the key. ScreenVault checks only whether
+  the clipboard holds a picture the size of the screen that no program put there, never what it shows, and then opens
+  its capture screen.
 - It never uses the microphone or camera. Screen recordings contain the sound your computer plays; this can be turned off.
 - It does not take screenshots by itself.
 - It sends no reports about how you use it, and none when it crashes.
@@ -75,6 +85,8 @@ uses WebView2.
 1. Uninstall ScreenVault in the Windows settings.
 2. Delete the folder `ScreenVault` in your user folder. **This deletes your screenshots.**
 3. Delete the folder `com.screenvault.desktop` in `AppData\Local`.
+
+The portable ScreenVault: quit it, turn off "Start with Windows" if you turned it on, and delete its folder.
 
 ## Questions
 

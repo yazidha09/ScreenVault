@@ -494,6 +494,11 @@ input[type="range"] { width: 220px; height: 20px; padding: 0; border: 0; backgro
 .thumb b { position: absolute; right: 7px; bottom: 7px; display: flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 5px; background: #000b; color: #fff; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .stage video { display: block; width: 100%; max-height: 46vh; background: #000; }
 div.stage { cursor: default; display: flex; }
+.stage.pdf { flex-direction: column; align-items: stretch; }
+.stage.pdf img { width: 100%; max-height: 60vh; object-fit: contain; background-color: #fff; }
+.stage.pdf .pages { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.stage.pdf .pages .spacer { flex: 1; }
+.page-no { margin-right: 6px; padding: 1px 5px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 600; }
 .lightbox video { max-width: 100vw; max-height: 100vh; }
 .facts { list-style: none; padding: 0; display: grid; gap: 4px; }
 .facts li { display: flex; align-items: center; gap: 9px; min-height: 36px; padding: 2px 3px 2px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
@@ -630,6 +635,7 @@ button.big { height: 42px; padding: 0 18px; font-size: 15px; border-radius: 10px
 .whatsnew li.text::before { display: none; }
 .whatsnew li b { display: block; color: var(--text); font-weight: 600; }
 .whatsnew .bad { color: var(--danger); }
+.whatsnew .steps { font-size: 13px; line-height: 1.5; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); }
 .whatsnew footer { align-items: center; margin: 0; }
 .whatsnew footer .grow { flex: 1; }
 .whatsnew footer .quiet { margin-left: -9px; }

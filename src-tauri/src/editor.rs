@@ -53,6 +53,9 @@ impl Draft {
         if format == "mp4" {
             return Err(Error::Invalid("Videos cannot be drawn on.".into()));
         }
+        if format == "pdf" {
+            return Err(Error::Invalid("PDFs cannot be drawn on.".into()));
+        }
         let name = library::detail(&vault.db, id)?.item.filename;
         let img = imaging::decode(&path)?.into_rgba8();
         let shot = Shot { width: img.width(), height: img.height(), rgba: img.into_raw() };

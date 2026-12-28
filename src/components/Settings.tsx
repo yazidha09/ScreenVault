@@ -256,6 +256,12 @@ function General({ hook, s }: TabProps) {
             Add folder
           </button>
         </div>
+        <Toggle
+          name="Search inside PDFs"
+          hint="PDFs in these folders join too, scanned ones included. Every page is read, which takes a while for long ones. They stay where they are."
+          on={s.searchPdfs}
+          set={(v) => save({ searchPdfs: v })}
+        />
       </Group>
     </>
   );

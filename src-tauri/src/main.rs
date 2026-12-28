@@ -10,6 +10,7 @@ mod update;
 mod program;
 mod languages;
 mod paste;
+mod portable;
 mod quick;
 mod record;
 mod scroll;
@@ -82,10 +83,12 @@ impl Vault {
 
 /// Visible and outside AppData on purpose: these are the user's pictures, so neither an uninstaller
 /// nor a cleanup tool should consider them disposable. Not in Pictures, which is often cloud-synced.
+/// The portable copy keeps them next to itself.
 fn data_dir(app: &AppHandle) -> tauri::Result<PathBuf> {
-    match std::env::var_os("SCREENVAULT_DATA") {
-        Some(dir) => Ok(dir.into()),
-        None => Ok(app.path().home_dir()?.join("ScreenVault")),
+    match (std::env::var_os("SCREENVAULT_DATA"), portable::data()) {
+        (Some(dir), _) => Ok(dir.into()),
+        (None, Some(dir)) => Ok(dir.to_owned()),
+        (None, None) => Ok(app.path().home_dir()?.join("ScreenVault")),
     }
 }
 
@@ -95,6 +98,12 @@ const QUIET_START: Duration = Duration::from_secs(60);
 fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let dir = data_dir(app)?;
     let db = Arc::new(Db::open(&dir.join("library.db"))?);
+    if portable::data() == Some(dir.as_path()) {
+        // Its drive may have another letter today, or it may have been copied to another computer.
+        if let Some(before) = screenvault_core::moved::follow(&db, &dir)? {
+            eprintln!("the library moved from {} to {}", before.display(), dir.display());
+        }
+    }
     let settings = Settings::load(&db, &dir)?;
     screenvault_core::i18n::set_language(settings.interface_language());
     if !settings.tour_done {
@@ -112,7 +121,10 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         };
     };
     let hidden = std::env::args().any(|a| a == HIDDEN);
-    let model = app.path().app_local_data_dir()?.join("model");
+    let model = match portable::program_data() {
+        Some(dir) => dir.join("model"),
+        None => app.path().app_local_data_dir()?.join("model"),
+    };
     let pictures = Arc::new(Pictures::new(Eyes::new(app.path().resource_dir()?.join("runtime"), model)));
     let pipeline = Pipeline::with_pictures(db.clone(), settings.clone(), Box::new(sink), Some(pictures.clone()))?;
     let (waiting, cache) = (pipeline.clone(), settings.cache_dir.clone());
@@ -148,6 +160,15 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     if !apply_shortcuts(app, &settings).is_empty() {
         retry_shortcuts(app);
     }
+    let (wanted, pressed) = (app.clone(), app.clone());
+    print_screen::answer_over_admin_windows(
+        move || print_screen_action(&wanted).is_some() && !wanted.state::<Vault>().capturing.load(Ordering::Acquire),
+        move || {
+            if let Some(action) = print_screen_action(&pressed) {
+                action(&pressed);
+            }
+        },
+    );
     apply_watched_folders(app, &settings.watched_folders);
     build_tray(app)?;
     if !hidden {
@@ -193,6 +214,13 @@ pub fn global_shortcuts(s: &Settings) -> [GlobalShortcut<'_>; 9] {
         (&s.quick_shortcut, quick::toggle),
         (&s.paste_shortcut, paste::toggle),
     ]
+}
+
+/// What the Print Screen key does, if ScreenVault has it.
+fn print_screen_action(app: &AppHandle) -> Option<fn(&AppHandle)> {
+    let settings = app.state::<Vault>().pipeline.settings();
+    let action = global_shortcuts(&settings).into_iter().find(|g| g.0 == print_screen::KEY).map(|g| g.1);
+    action
 }
 
 /// Registers the global shortcuts, replacing earlier ones. Returns each one that failed, with the reason.
@@ -487,6 +515,7 @@ fn main() {
             commands::copy_text,
             commands::pin_item,
             commands::copy_smaller,
+            commands::pdf_pages,
             commands::reveal,
             commands::open_file,
             commands::get_settings,

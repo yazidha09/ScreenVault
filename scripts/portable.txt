@@ -1,0 +1,24 @@
+ScreenVault, portable
+
+This file makes ScreenVault keep everything in the "Data" folder next to it: your screenshots, their
+library and your settings. Keep this file here. Delete it and ScreenVault behaves like the installed one.
+
+Start       Open ScreenVault.exe. Closing the window keeps it running next to the clock.
+Move it     Move or copy the whole folder, Data included, anywhere, a USB drive too. ScreenVault finds
+            its screenshots again, even under another drive letter.
+Update      ScreenVault tells you when there is a new version. Download the new portable zip, quit
+            ScreenVault, then unpack the zip into this folder and replace the files. Data stays.
+One at once Only one ScreenVault runs at a time. If the installed one is open, quit it first.
+Remove it   Quit ScreenVault and delete the folder. Your screenshots are in Data\Screenshots: keep
+            them if you want them.
+
+Nothing is written outside this folder, except two things you can turn on in Settings:
+- "Start with Windows" adds ScreenVault to the programs that start when you sign in. Turn it off
+  before you delete or move the folder.
+- The Print Screen key changes a Windows setting while ScreenVault runs. It is put back when
+  ScreenVault quits.
+
+Needs Windows 11, or Windows 10 version 2004 or newer, 64-bit, with Microsoft Edge WebView2 (part of
+Windows 11; most Windows 10 computers have it too).
+
+https://github.com/yazidha09/ScreenVault

@@ -190,25 +190,41 @@ pub fn fts_expression(input: &str) -> Option<String> {
 }
 
 /// A short excerpt of `text` around the first of `terms` that occurs in it.
+#[cfg(test)]
 fn snippet(text: &str, terms: &[String]) -> Option<String> {
+    found(text, terms).map(|f| f.0)
+}
+
+/// That excerpt, and the page it is on when `text` has pages (see `document::PAGE_BREAK`).
+fn found(text: &str, terms: &[String]) -> Option<(String, Option<u32>)> {
     let chars: Vec<char> = text.chars().map(|c| if c.is_whitespace() { ' ' } else { c }).collect();
     // One lowercase char per source char keeps positions aligned for every script. Accents are
     // left out, as search leaves them out: "ete" finds "été".
     let plain = |c: char| crate::fuzzy::base_letter(c.to_lowercase().next().unwrap_or(c));
     let lower: Vec<char> = chars.iter().map(|c| plain(*c)).collect();
-    let pos = terms.iter().find_map(|t| {
-        let needle: Vec<char> = t.chars().map(plain).collect();
+    let needles: Vec<Vec<char>> = terms.iter().map(|t| t.chars().map(plain).collect()).collect();
+    // Search forgives a misread letter, as in "Nu11PointerException": then half of a long word is there.
+    let halves = needles.iter().filter(|n| n.len() >= 8).flat_map(|n| [n[..n.len() / 2].to_vec(), n[n.len() / 2..].to_vec()]);
+    let pos = needles.iter().cloned().chain(halves).find_map(|needle| {
         lower.windows(needle.len().max(1)).position(|w| w == needle)
     })?;
+    let page = text.contains(crate::document::PAGE_BREAK).then(|| {
+        1 + chars_before(text, pos).filter(|c| *c == crate::document::PAGE_BREAK).count() as u32
+    });
     let start = pos.saturating_sub(40);
     let end = (pos + 120).min(chars.len());
     let body: String = chars[start..end].iter().collect();
-    Some(format!(
+    let excerpt = format!(
         "{}{}{}",
         if start > 0 { "…" } else { "" },
         body.trim(),
         if end < chars.len() { "…" } else { "" }
-    ))
+    );
+    Some((excerpt, page))
+}
+
+fn chars_before(text: &str, count: usize) -> impl Iterator<Item = char> + '_ {
+    text.chars().take(count)
 }
 
 // ---------------------------------------------------------------- candidate sets
@@ -793,7 +809,10 @@ pub(crate) fn fetch_items(c: &Connection, ids: &[i64], words: &[String]) -> Resu
         (id_array(ids.iter().copied()), !words.is_empty()),
         |r| {
             let mut item = item_from_row(r)?;
-            item.snippet = r.get::<_, Option<String>>(ITEM_WIDTH)?.and_then(|t| snippet(&t, words));
+            if let Some((snippet, page)) = r.get::<_, Option<String>>(ITEM_WIDTH)?.and_then(|t| found(&t, words)) {
+                item.snippet = Some(snippet);
+                item.page = page;
+            }
             Ok(item)
         },
     )?;
@@ -832,6 +851,16 @@ mod tests {
         assert_eq!(fts_expression("a.b:c* OR (").unwrap(), "\"a\" AND \"b\" AND \"c\" AND \"OR\"*");
         assert_eq!(fts_expression("\"unclosed quo").unwrap(), "\"unclosed quo\"");
         assert_eq!(fts_expression(" *\"() "), None);
+    }
+
+    #[test]
+    fn snippets_of_pdfs_tell_the_page() {
+        let text = "Cover\u{c}Contents\u{c}The invoice number is 4471";
+        assert_eq!(found(text, &["invoice".into()]).unwrap().1, Some(3));
+        assert_eq!(found(text, &["cover".into()]).unwrap().1, Some(1));
+        assert_eq!(found("no pages here", &["pages".into()]).unwrap().1, None);
+        let misread = found("Cover\u{c}java.lang.Nu11PointerException", &["nullpointerexception".into()]).unwrap();
+        assert_eq!(misread.1, Some(2), "{}", misread.0);
     }
 
     #[test]

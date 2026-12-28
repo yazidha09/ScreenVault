@@ -1,6 +1,7 @@
 //! Automatic import of new images from folders the user chose.
 
 use crate::error::{Error, Result};
+use crate::document::has_pdf_extension;
 use crate::imaging::has_image_extension;
 use crate::pipeline::{Origin, Pipeline};
 use crossbeam_channel::{unbounded, Receiver, RecvTimeoutError};
@@ -22,10 +23,12 @@ impl FolderWatcher {
     /// cannot be watched (for example an unplugged drive) are returned with the reason.
     pub fn start(pipeline: Pipeline, folders: &[PathBuf]) -> Result<(Self, Vec<(PathBuf, String)>)> {
         let (tx, rx) = unbounded();
+        let settings = pipeline.clone();
+        let wanted = move |p: &PathBuf| has_image_extension(p) || has_pdf_extension(p) && settings.settings().search_pdfs;
         let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
             if let Ok(e) = event {
                 if matches!(e.kind, EventKind::Create(_) | EventKind::Modify(_)) {
-                    for p in e.paths.into_iter().filter(|p| has_image_extension(p)) {
+                    for p in e.paths.into_iter().filter(&wanted) {
                         let _ = tx.send(p);
                     }
                 }

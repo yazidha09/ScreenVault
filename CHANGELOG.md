@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.8.7
+
+- Portable ScreenVault: a zip to unpack anywhere, a USB drive too, with nothing to install. Everything stays in its
+  Data folder: your screenshots, their library and your settings. Moved to another folder or drive letter, it finds
+  its screenshots again. It does not start with Windows or take the Print Screen key unless you ask, and when there is
+  a new version, it shows what is new and where to download it.
+- Search inside PDFs: Settings, General, Automatic import, "Search inside PDFs". The PDFs in your watched folders join
+  the library, scanned ones too, and every page is read like a screenshot. They stay where they are. A search shows
+  the page it found, and the preview opens on that page, with the other pages to leaf through and a button to open the
+  PDF in your PDF reader. A PDF you import yourself is read even with the switch off. Up to 300 pages per PDF.
+- Print Screen works over windows that run as administrator, such as Task Manager or installers. Windows keeps that
+  one key from ScreenVault there and copies the whole screen to the clipboard instead; ScreenVault now notices that
+  copy and opens its capture screen anyway. Its other shortcuts already worked there.
+
 ## 0.8.6
 
 - Search with dates: write "yesterday", "last week", "march", "december 15", "since monday" or in French "hier",

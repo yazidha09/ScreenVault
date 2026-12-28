@@ -3,6 +3,7 @@
 pub mod animation;
 pub mod backup;
 pub mod db;
+pub mod document;
 pub mod duplicates;
 mod error;
 pub mod facts;
@@ -11,6 +12,7 @@ pub mod i18n;
 mod fuzzy;
 pub mod imaging;
 pub mod library;
+pub mod moved;
 pub mod ocr;
 pub mod organize;
 pub mod pdf;

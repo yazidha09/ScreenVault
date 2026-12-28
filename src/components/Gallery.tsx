@@ -225,9 +225,13 @@ const Card = memo(function Card({ item, list, open, selected, onClick, onZoom, o
             {item.filename}
           </span>
           {list ? (
-            <span className="snippet">{item.snippet ?? ""}</span>
+            <span className="snippet">
+              {item.page && <b className="page-no">Page {item.page}</b>}
+              {item.snippet ?? ""}
+            </span>
           ) : (
             <span className="meta" title={item.snippet}>
+              {item.page && <b className="page-no">Page {item.page}</b>}
               {item.snippet ?? briefDate(item.capturedAt)}
             </span>
           )}
@@ -284,9 +288,9 @@ export function Thumb({ item }: { item: Item }) {
         onLoad={(e) => e.currentTarget.classList.add("ready")}
         onError={() => setBroken(true)}
       />
-      {(item.duration !== null || item.fileFormat === "gif") && (
+      {(item.duration !== null || item.fileFormat === "gif" || item.fileFormat === "pdf") && (
         <b>
-          {item.fileFormat === "gif" ? "GIF" : <Icon name="play" size={11} filled />}
+          {item.fileFormat === "gif" || item.fileFormat === "pdf" ? item.fileFormat.toUpperCase() : <Icon name="play" size={11} filled />}
           {item.duration !== null && clock(item.duration)}
         </b>
       )}

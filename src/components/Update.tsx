@@ -12,7 +12,17 @@ const KEPT = "updateNotes";
  * update.rs for how often), and when the user asks under Settings. After the update, the new version shows
  * the same changes once more.
  */
-export function Update({ quiet, version, onOpen }: { quiet: boolean; version: string | undefined; onOpen: (open: boolean) => void }) {
+export function Update({
+  quiet,
+  version,
+  portable,
+  onOpen,
+}: {
+  quiet: boolean;
+  version: string | undefined;
+  portable: boolean;
+  onOpen: (open: boolean) => void;
+}) {
   const [found, setFound] = useState<UpdateFound | null>(null);
   /** The update that was just installed. */
   const [installed, setInstalled] = useState<UpdateFound | null>(null);
@@ -57,6 +67,16 @@ export function Update({ quiet, version, onOpen }: { quiet: boolean; version: st
   const close = () => (done ? setInstalled(null) : answer(false));
   const install = async () => {
     if (!found) return;
+    if (portable) {
+      // There is no installer to run: the new zip replaces the program, and the Data folder stays.
+      setProblem(null);
+      try {
+        await api.openProject("download");
+      } catch (e) {
+        setProblem(String(e));
+      }
+      return;
+    }
     setProblem(null);
     setPercent(0);
     localStorage[KEPT] = JSON.stringify(found);
@@ -68,12 +88,24 @@ export function Update({ quiet, version, onOpen }: { quiet: boolean; version: st
       setProblem(String(e));
     }
   };
-  return <WhatsNew update={shown} done={done} percent={percent} problem={problem} onClose={close} onInstall={install} onSkip={() => answer(true)} />;
+  return (
+    <WhatsNew
+      update={shown}
+      done={done}
+      portable={portable}
+      percent={percent}
+      problem={problem}
+      onClose={close}
+      onInstall={install}
+      onSkip={() => answer(true)}
+    />
+  );
 }
 
 function WhatsNew({
   update,
   done,
+  portable,
   percent,
   problem,
   onClose,
@@ -82,6 +114,7 @@ function WhatsNew({
 }: {
   update: UpdateFound;
   done: boolean;
+  portable: boolean;
   percent: number | null;
   problem: string | null;
   onClose: () => void;
@@ -146,6 +179,12 @@ function WhatsNew({
         ))}
       </div>
       {problem && <p className="bad">{problem}</p>}
+      {portable && !done && (
+        <p className="steps">
+          In your browser, download <b translate="no">{`ScreenVault_${update.version}_x64-portable.zip`}</b>. Quit ScreenVault from its icon next to the clock, then unpack
+          the zip into this same folder and replace the files. Your Data folder, with all your screenshots, stays as it is.
+        </p>
+      )}
       {done ? (
         <footer>
           <button className="primary" onClick={onClose}>
@@ -165,7 +204,7 @@ function WhatsNew({
           <span className="grow" />
           <button onClick={onClose}>Later</button>
           <button className="primary" onClick={onInstall}>
-            Update now
+            {portable ? "Download it" : "Update now"}
           </button>
         </footer>
       )}

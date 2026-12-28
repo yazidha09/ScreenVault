@@ -1,9 +1,10 @@
-//! Serves images to the interface as `sv://thumb/<id>`, `sv://full/<id>` and `sv://draft/<number>`.
+//! Serves images to the interface as `sv://thumb/<id>`, `sv://full/<id>`, `sv://page/<id>/<page>` (of PDFs,
+//! from 1) and `sv://draft/<number>`.
 //! Only library ids are accepted, never paths, so the interface cannot be tricked into reading other
 //! files.
 
 use crate::{editor, Vault};
-use screenvault_core::{imaging, library, Error, Result};
+use screenvault_core::{document, imaging, library, Error, Result};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use tauri::http::{header, Request, Response, StatusCode};
@@ -15,9 +16,11 @@ const PIECE: u64 = 4 << 20;
 pub fn respond(app: &AppHandle, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     let mut parts = request.uri().path().trim_matches('/').split('/');
     let target = (parts.next(), parts.next().and_then(|id| id.parse::<i64>().ok()));
+    let page = parts.next().and_then(|n| n.parse::<u32>().ok()).unwrap_or(1);
     let Some(vault) = app.try_state::<Vault>() else { return status(StatusCode::NOT_FOUND) };
     let result = match target {
         (Some("thumb"), Some(id)) => thumb(&vault, id),
+        (Some("page"), Some(id)) => page_of(&vault, id, page),
         (Some("full"), Some(id)) => match full(&vault, id, request.headers().get(header::RANGE)) {
             Ok(Full::Whole(bytes, mime)) => Ok((bytes, mime)),
             Ok(Full::Piece(response)) => return response,
@@ -51,6 +54,18 @@ fn status(code: StatusCode) -> Response<Vec<u8>> {
     r
 }
 
+/// A page of a PDF, drawn as a picture.
+fn page_of(vault: &Vault, id: i64, page: u32) -> Result<(Vec<u8>, &'static str)> {
+    let (path, format) = library::locate(&vault.db, id)?;
+    if format != "pdf" {
+        return Err(Error::Invalid("not a PDF".into()));
+    }
+    let picture = document::Document::open(&path)?.render(page.saturating_sub(1), document::READ_WIDTH)?;
+    let mut png = Vec::new();
+    picture.write_to(&mut std::io::Cursor::new(&mut png), imaging::PNG)?;
+    Ok((png, "image/png"))
+}
+
 fn thumb(vault: &Vault, id: i64) -> Result<(Vec<u8>, &'static str)> {
     let path = library::thumbnail(&vault.db, &vault.pipeline.settings().cache_dir, id)?;
     Ok((std::fs::read(path)?, "image/jpeg"))
@@ -63,8 +78,8 @@ enum Full {
 
 fn full(vault: &Vault, id: i64, range: Option<&header::HeaderValue>) -> Result<Full> {
     let (path, format) = library::locate(&vault.db, id)?;
-    if format == "tiff" {
-        // The web view cannot show TIFF.
+    if format == "tiff" || format == "pdf" {
+        // The web view cannot show TIFF. Of a PDF, the first page.
         let mut png = Vec::new();
         imaging::decode(&path)?.write_to(&mut std::io::Cursor::new(&mut png), imaging::PNG)?;
         return Ok(Full::Whole(png, "image/png"));

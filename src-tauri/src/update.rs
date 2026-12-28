@@ -105,6 +105,10 @@ pub fn answer(app: &AppHandle, skip: bool) -> Result<()> {
 /// Downloads the version that was found and installs it. ScreenVault ends meanwhile and starts again.
 /// `update-progress` reports the download in percent.
 pub async fn install(app: &AppHandle) -> Result<()> {
+    if crate::portable::on() {
+        // The installer would put a second, installed ScreenVault next to it.
+        return Err(Error::Invalid("The portable ScreenVault is updated by downloading the new zip.".into()));
+    }
     let vault = app.state::<Vault>();
     // What is being recorded or saved exists nowhere else yet.
     let busy = vault.session.lock().unwrap().is_some()

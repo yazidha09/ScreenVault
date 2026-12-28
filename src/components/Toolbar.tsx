@@ -68,7 +68,7 @@ export async function pickAndImport(folder: boolean) {
   const picked = await open(
     folder
       ? { directory: true, title: t("Import a folder") }
-      : { multiple: true, title: t("Import images"), filters: [{ name: t("Images"), extensions: [...FORMATS, "jpeg", "tif"] }] },
+      : { multiple: true, title: t("Import images"), filters: [{ name: t("Images and PDFs"), extensions: [...FORMATS, "jpeg", "tif", "pdf"] }] },
   );
   const paths = picked === null ? [] : Array.isArray(picked) ? picked : [picked];
   if (paths.length) await attempt(api.import(paths));
@@ -161,7 +161,7 @@ export function Toolbar(p: Props) {
         <Popover className="quiet" label="Filter by file type" button={<><Icon name="filter" size={16} />Type</>}>
           {() => (
             <div className="menu">
-              {[...FORMATS, "mp4"].map((f) => (
+              {[...FORMATS, "mp4", "pdf"].map((f) => (
                 <label key={f} className="check">
                   <input
                     type="checkbox"

@@ -80,6 +80,8 @@ pub struct Settings {
     pub import_mode: ImportMode,
     pub skip_exact_duplicates: bool,
     pub watched_folders: Vec<PathBuf>,
+    /// PDFs in imported and watched folders join the library too, every page read like a screenshot.
+    pub search_pdfs: bool,
     pub ocr_enabled: bool,
     /// BCP-47 tag; empty follows the Windows display languages.
     pub ocr_language: String,
@@ -157,6 +159,7 @@ impl Default for Settings {
             import_mode: ImportMode::Copy,
             skip_exact_duplicates: false,
             watched_folders: Vec::new(),
+            search_pdfs: false,
             ocr_enabled: true,
             ocr_language: String::new(),
             keep_in_tray: true,

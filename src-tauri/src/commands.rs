@@ -343,8 +343,8 @@ pub async fn copy_image(app: AppHandle, id: i64) -> Result<()> {
 
 fn copy_item(v: &Vault, id: i64) -> CoreResult<()> {
     let (path, format) = library::locate(&v.db, id)?;
-    if format == "mp4" || format == "gif" {
-        return cap::copy_file(&existing_file(v, id)?); // as a picture it would stand still
+    if format == "mp4" || format == "gif" || format == "pdf" {
+        return cap::copy_file(&existing_file(v, id)?); // as a picture it would stand still, or lose its pages
     }
     let img = screenvault_core::imaging::decode(&path)?.into_rgba8();
     cap::copy_picture(&Shot { width: img.width(), height: img.height(), rgba: img.into_raw() })
@@ -389,6 +389,12 @@ pub async fn pin_item(app: AppHandle, id: i64) -> Result<()> {
     .await
 }
 
+/// How many pages a PDF has.
+#[tauri::command]
+pub async fn pdf_pages(app: AppHandle, id: i64) -> Result<u32> {
+    run(app, move |_, v| screenvault_core::document::Document::open(&existing_file(v, id)?)?.pages()).await
+}
+
 /// Longest side of a smaller copy: sharp on a laptop screen, light enough for chats and e-mail.
 const SMALLER_LONGEST: u32 = 1_600;
 
@@ -408,7 +414,7 @@ pub async fn copy_smaller(app: AppHandle, id: i64) -> Result<Smaller> {
     run(app, move |_, v| {
         let path = existing_file(v, id)?;
         let format = library::locate(&v.db, id)?.1;
-        if format == "mp4" || format == "gif" {
+        if format == "mp4" || format == "gif" || format == "pdf" {
             return Err(Error::Invalid("Only pictures can be made smaller.".into()));
         }
         let before = std::fs::metadata(&path)?.len();
@@ -467,6 +473,8 @@ pub async fn open_project(app: AppHandle, page: String) -> Result<()> {
             ),
             "idea" => format!("{project}/issues/new?template=idea.yml"),
             "privacy" => format!("{project}/blob/main/PRIVACY.md"),
+            // Where the portable copy gets its new versions.
+            "download" => format!("{project}/releases/latest"),
             _ => return Err(msg("There is no such page.")),
         };
         tauri_plugin_opener::open_url(address, None::<&str>).map_err(msg)
@@ -492,6 +500,8 @@ pub struct SettingsView {
     /// Set when the storage folder is synced by a cloud service.
     storage_cloud: Option<&'static str>,
     launch_at_login: bool,
+    /// Everything is kept next to the program; see portable.rs.
+    portable: bool,
     version: &'static str,
     interface_language: &'static str,
 }
@@ -503,6 +513,7 @@ pub(crate) fn view(app: &AppHandle, v: &Vault) -> SettingsView {
     SettingsView {
         storage_cloud: cloud_provider(&settings.storage_dir),
         launch_at_login: app.autolaunch().is_enabled().unwrap_or(false),
+        portable: crate::portable::on(),
         version: env!("CARGO_PKG_VERSION"),
         interface_language: settings.interface_language(),
         settings,
@@ -536,7 +547,8 @@ pub async fn update_settings(app: AppHandle, mut settings: Settings) -> Result<S
         if settings.theme != old.theme {
             apply_theme(app, settings.theme);
         }
-        if settings.watched_folders != old.watched_folders {
+        // Searching PDFs looks through the watched folders again for those already there.
+        if settings.watched_folders != old.watched_folders || settings.search_pdfs && !old.search_pdfs {
             apply_watched_folders(app, &settings.watched_folders);
         }
         if settings.interface_language() != old.interface_language() {

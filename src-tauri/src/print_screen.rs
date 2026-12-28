@@ -7,7 +7,22 @@
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS, WIN32_ERROR};
 use windows::Win32::System::Registry::*;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use windows::Win32::Foundation::{CloseHandle, HANDLE};
+use windows::Win32::Graphics::Gdi::{GetObjectW, BITMAP, HGDIOBJ};
+use windows::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
+use windows::Win32::System::DataExchange::{
+    AddClipboardFormatListener, CloseClipboard, GetClipboardData, GetClipboardOwner, GetClipboardSequenceNumber,
+    IsClipboardFormatAvailable, OpenClipboard,
+};
+/// The clipboard format of a picture (`CF_BITMAP`), which Windows offers for every picture there.
+const CF_BITMAP: u32 = 2;
+use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, UnregisterHotKey, MOD_NOREPEAT, VK_SNAPSHOT};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CreateWindowExW, DispatchMessageW, GetForegroundWindow, GetMessageW, GetSystemMetrics, GetWindowThreadProcessId,
+    HWND_MESSAGE, MSG, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLIPBOARDUPDATE,
+};
 
 /// Name of the key as a shortcut.
 pub const KEY: &str = "PrintScreen";
@@ -103,6 +118,107 @@ fn give_back_to(setting: &Entry, before: &Entry) -> windows::core::Result<()> {
         Some(value) => setting.set(value)?,
     }
     before.remove()
+}
+
+// ---------------------------------------------------------------- over administrator windows
+
+/// The clipboard as ScreenVault itself last filled it, so that its own copies are not taken for the key.
+static OURS: AtomicU32 = AtomicU32::new(0);
+
+/// To be called right after ScreenVault has put something on the clipboard.
+pub fn copied_by_us() {
+    // SAFETY: takes no arguments and cannot fail.
+    OURS.store(unsafe { GetClipboardSequenceNumber() }, Relaxed);
+}
+
+/// While a window that runs as administrator is in front, Windows does not hand Print Screen to ScreenVault,
+/// which runs without (its other shortcuts do arrive). It copies the whole screen to the clipboard instead,
+/// as the key did before screenshot tools. That copy is the sign the key was pressed: a picture exactly the
+/// size of the screen, put there by no program. `pressed` runs when one appears while `wanted` is true.
+///
+/// Nothing else is looked at: only while such a window is in front, and only whether the clipboard holds a
+/// picture and how large it is, never what it shows.
+pub fn answer_over_admin_windows(wanted: impl Fn() -> bool + Send + 'static, pressed: impl Fn() + Send + 'static) {
+    let started = std::thread::Builder::new().name("sv-prtsc".into()).spawn(move || {
+        // SAFETY: a message-only window of this thread, and plain queries about the clipboard and windows.
+        unsafe {
+            let Ok(window) = CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                w!("STATIC"),
+                PCWSTR::null(),
+                WINDOW_STYLE(0),
+                0,
+                0,
+                0,
+                0,
+                Some(HWND_MESSAGE),
+                None,
+                None,
+                None,
+            ) else {
+                return;
+            };
+            if AddClipboardFormatListener(window).is_err() {
+                return;
+            }
+            let mut msg = MSG::default();
+            while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+                if msg.message == WM_CLIPBOARDUPDATE && wanted() && refused_key() {
+                    pressed();
+                }
+                DispatchMessageW(&msg);
+            }
+        }
+    });
+    if let Err(e) = started {
+        eprintln!("Print Screen over administrator windows: {e}");
+    }
+}
+
+/// SAFETY: plain queries; the clipboard is closed again before returning.
+unsafe fn refused_key() -> bool {
+    if GetClipboardSequenceNumber() == OURS.load(Relaxed) || !admin_in_front() || GetClipboardOwner().is_ok() {
+        return false;
+    }
+    if IsClipboardFormatAvailable(CF_BITMAP).is_err() {
+        return false;
+    }
+    // Whoever put it there may still have the clipboard open for a moment.
+    let opened = (0..10).any(|_| OpenClipboard(None).is_ok() || { std::thread::sleep(std::time::Duration::from_millis(20)); false });
+    if !opened {
+        return false;
+    }
+    let mut size = BITMAP::default();
+    let read = GetClipboardData(CF_BITMAP)
+        .map(|h| GetObjectW(HGDIOBJ(h.0), size_of::<BITMAP>() as i32, Some((&raw mut size).cast())) > 0)
+        .unwrap_or(false);
+    let _ = CloseClipboard();
+    read && size.bmWidth == GetSystemMetrics(SM_CXVIRTUALSCREEN) && size.bmHeight.abs() == GetSystemMetrics(SM_CYVIRTUALSCREEN)
+}
+
+/// The window in front belongs to a program that runs as administrator, and ScreenVault does not.
+unsafe fn admin_in_front() -> bool {
+    let mut pid = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid));
+    if pid == 0 || pid == std::process::id() {
+        return false;
+    }
+    let Ok(front) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
+        return true; // only programs above ours refuse even this
+    };
+    let theirs = elevated(front).unwrap_or(true);
+    let _ = CloseHandle(front);
+    theirs && !elevated(GetCurrentProcess()).unwrap_or(false)
+}
+
+unsafe fn elevated(process: HANDLE) -> Option<bool> {
+    let mut token = HANDLE::default();
+    OpenProcessToken(process, TOKEN_QUERY, &mut token).ok()?;
+    let mut answer = TOKEN_ELEVATION::default();
+    let mut length = 0;
+    let asked = GetTokenInformation(token, TokenElevation, Some((&raw mut answer).cast()), size_of::<TOKEN_ELEVATION>() as u32, &mut length);
+    let _ = CloseHandle(token);
+    asked.ok().map(|()| answer.TokenIsElevated != 0)
 }
 
 #[cfg(test)]

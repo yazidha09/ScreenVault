@@ -444,6 +444,9 @@ fn copy_text_in(app: &AppHandle, shot: &Shot, report: bool) -> Result<bool> {
 
 fn copy(f: impl FnOnce(&mut arboard::Clipboard) -> std::result::Result<(), arboard::Error>) -> Result<()> {
     let copied = arboard::Clipboard::new().and_then(|mut c| f(&mut c));
+    if copied.is_ok() {
+        crate::print_screen::copied_by_us(); // a whole screen copied here is not the Print Screen key
+    }
     copied.map_err(|e| Error::Invalid(format!("The clipboard could not be used: {e}")))
 }
 

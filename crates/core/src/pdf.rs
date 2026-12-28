@@ -57,7 +57,7 @@ fn make_from(files: &[Source], out: &Path, page: PageSize, progress: OnProgress)
     if result.is_err() || report.done == 0 {
         let _ = std::fs::remove_file(&part);
         result?;
-        let reason = if report.skipped > 0 { "Videos cannot go into a PDF." } else { "None of the pictures could be read." };
+        let reason = if report.skipped > 0 { "Videos and PDFs cannot go into a PDF." } else { "None of the pictures could be read." };
         return Err(Error::Invalid(reason.into()));
     }
     std::fs::rename(&part, out)?;
@@ -69,7 +69,7 @@ fn write(files: &[Source], to: &Path, page: PageSize, report: &mut Report, progr
     let (catalog, pages) = (pdf.reserve(), pdf.reserve());
     let mut kids = Vec::new();
     for (i, (path, name, format)) in files.iter().enumerate() {
-        if format == "mp4" {
+        if format == "mp4" || format == "pdf" {
             report.skipped += 1;
         } else {
             match pictures(path, format, page) {

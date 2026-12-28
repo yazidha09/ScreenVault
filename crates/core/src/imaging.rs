@@ -25,6 +25,9 @@ pub fn has_image_extension(path: &Path) -> bool {
 
 /// Identifies the type from the file's content, not its extension.
 pub fn sniff(header: &[u8]) -> Option<&'static str> {
+    if crate::document::is_pdf(header) {
+        return Some("pdf");
+    }
     if header.get(4..8) == Some(b"ftyp") {
         return Some("mp4");
     }
@@ -47,12 +50,16 @@ pub fn mime(format: &str) -> &'static str {
         "bmp" => "image/bmp",
         "gif" => "image/gif",
         "mp4" => "video/mp4",
+        "pdf" => "application/pdf",
         _ => "application/octet-stream",
     }
 }
 
-/// The picture in a file. Of recordings, the first one.
+/// The picture in a file. Of recordings, the first one; of PDFs, the first page.
 pub fn decode(path: &Path) -> Result<DynamicImage> {
+    if crate::document::has_pdf_extension(path) {
+        return crate::document::first_page(path);
+    }
     if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("mp4")) {
         return crate::video::first_picture(path);
     }
