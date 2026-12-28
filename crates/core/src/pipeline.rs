@@ -77,6 +77,8 @@ pub struct CapturedFrom {
     /// Title of the window; kept with the image and searchable.
     pub title: String,
     pub tag: Option<CaptureTag>,
+    /// The web address a browser window showed.
+    pub page: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -378,6 +380,7 @@ impl Pipeline {
             source_mtime: None,
             window_title: from.map(|f| f.title.clone()).filter(|t| !t.is_empty()),
             duration: None,
+            page_url: from.and_then(|f| f.page.clone()),
         };
         let tag = from.and_then(|f| f.tag.as_ref());
         self.0.register(shot, |tx, id| tag.map_or(Ok(()), |t| organize::tag_capture(tx, id, t)))
@@ -405,6 +408,7 @@ impl Pipeline {
             source_mtime: None,
             window_title: from.map(|f| f.title.clone()).filter(|t| !t.is_empty()),
             duration: Some(duration),
+            page_url: from.and_then(|f| f.page.clone()),
         };
         let tag = from.and_then(|f| f.tag.as_ref());
         let id = self.0.register(shot, |tx, id| tag.map_or(Ok(()), |t| organize::tag_capture(tx, id, t)))?;
@@ -414,11 +418,11 @@ impl Pipeline {
 
     /// Saves a picture made from another one next to it, with the same collections and tags.
     pub fn add_edited(&self, rgba: Vec<u8>, width: u32, height: u32, original: i64) -> Result<i64> {
-        let (filename, captured_at, title) = self.0.db.read(|c| {
+        let (filename, captured_at, title, page) = self.0.db.read(|c| {
             Ok(c.query_row(
-                "SELECT filename, captured_at, window_title FROM screenshots WHERE id = ?1",
+                "SELECT filename, captured_at, window_title, page_url FROM screenshots WHERE id = ?1",
                 [original],
-                |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, Option<String>>(2)?)),
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, Option<String>>(3)?)),
             )?)
         })?;
         let mut png = Vec::new();
@@ -439,6 +443,7 @@ impl Pipeline {
             source_mtime: None,
             window_title: title,
             duration: None,
+            page_url: page,
         };
         self.0.register(shot, |tx, id| same_labels(tx, id, original))
     }
@@ -446,11 +451,12 @@ impl Pipeline {
     /// Adds the part of a recording that was kept (see `video::trim`), next to the original, with its
     /// collections and tags, and removes the file it was written to. The original stays as it is.
     pub fn add_trimmed(&self, file: &Path, duration: i64, original: i64) -> Result<i64> {
-        let (filename, captured_at, title, format) = self.0.db.read(|c| {
+        type Original = (String, i64, Option<String>, String, Option<String>);
+        let (filename, captured_at, title, format, page): Original = self.0.db.read(|c| {
             Ok(c.query_row(
-                "SELECT filename, captured_at, window_title, file_format FROM screenshots WHERE id = ?1",
+                "SELECT filename, captured_at, window_title, file_format, page_url FROM screenshots WHERE id = ?1",
                 [original],
-                |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, String>(3)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
             )?)
         })?;
         let stem = Path::new(&filename).file_stem().unwrap_or_default().to_string_lossy().into_owned();
@@ -469,6 +475,7 @@ impl Pipeline {
             source_mtime: None,
             window_title: title,
             duration: Some(duration),
+            page_url: page,
         };
         let id = self.0.register(shot, |tx, id| same_labels(tx, id, original))?;
         let _ = std::fs::remove_file(file); // a copy is in the library now
@@ -600,6 +607,7 @@ impl Inner {
             source_mtime: Some(mtime),
             window_title: None,
             duration: None,
+            page_url: None,
         };
         let id = self.register(shot, |_, _| Ok(()));
         if id.is_err() {

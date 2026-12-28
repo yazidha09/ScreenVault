@@ -190,6 +190,11 @@ fn finish(app: &AppHandle, picked: Picked, from_window: bool, busy: Option<Busy>
             card(app, "Color copied", &color, None, None);
             Ok(())
         }
+        Picked::Length(length) => {
+            copy(|c| c.set_text(length.clone()))?;
+            card(app, "Length copied", &length, None, None);
+            Ok(())
+        }
         Picked::Image { shot, mode: Mode::Text, .. } => copy_text_in(app, &shot, true).map(drop),
         Picked::Image { shot, mode: Mode::Table, .. } => {
             let copied = copy_table_of(app, &imaging::from_rgba(shot.rgba, shot.width, shot.height)?)?;
@@ -239,14 +244,15 @@ fn save_parts(app: &AppHandle, parts: Vec<(Shot, Option<Source>)>, together: boo
 }
 
 fn captured_from(app: &AppHandle, from: Option<Source>) -> Option<CapturedFrom> {
-    let tagging = app.state::<Vault>().pipeline.settings().tag_captures;
-    from.map(|Source { title, program }| {
-        let tag = match tagging {
+    let settings = app.state::<Vault>().pipeline.settings();
+    from.map(|Source { title, program, handle }| {
+        let tag = match settings.tag_captures {
             TagCaptures::Program => Some(CaptureTag::Program(program)),
             TagCaptures::WindowTitle => Some(CaptureTag::Name(title.clone())),
             TagCaptures::Off => None,
         };
-        CapturedFrom { title, tag }
+        let page = settings.remember_pages.then(|| crate::address::of(handle)).flatten();
+        CapturedFrom { title, tag, page }
     })
 }
 

@@ -3,7 +3,7 @@
 **Your screenshots stay on your computer.** ScreenVault has no account, no server, no tracking and no ads. I, the maker,
 cannot see your pictures, what you search for, or that you use ScreenVault at all.
 
-*Applies to ScreenVault 0.8.9. Last changed on 28 December 2026.*
+*Applies to ScreenVault 0.9.0. Last changed on 29 December 2026.*
 
 ## What is kept, and where
 
@@ -56,6 +56,15 @@ these things:
   problem report, the versions of ScreenVault and Windows are filled in. You see them and decide whether to send them.
 
 Without internet, everything else works as usual.
+
+**The web page of a browser screenshot.** When you capture a window of Chrome, Edge, Brave, Firefox, Opera or Vivaldi,
+ScreenVault reads the address in its address bar once, the way screen readers do, and keeps it with the screenshot for
+the Go there button. Nothing else of the browser is read. Settings, Capture, "Remember the web page" turns this off.
+
+**Screenshots from your phone.** While the "From your phone" window is open, ScreenVault answers on your home network
+at an address with a random secret in it, the one in the QR code. Only pictures sent there are taken, and only into
+your library. Nothing passes through the internet. The page closes with the window, or after 15 minutes without use.
+Your network carries the pictures as it carries everything else on it, so use it on a network you trust.
 
 ## What it does not do
 

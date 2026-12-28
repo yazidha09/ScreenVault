@@ -125,6 +125,55 @@ pub fn is_web_address(url: &str) -> bool {
     rest.is_some_and(|r| r.len() > 3 && !r.starts_with('/')) && !url.chars().any(|c| c.is_control() || c.is_whitespace())
 }
 
+/// `raw` as a web address, if it is one: "github.com/x." becomes "https://github.com/x".
+pub fn web_link(raw: &str) -> Option<String> {
+    clean_link(raw)
+}
+
+/// Where a link is in a picture, as fractions of its width and height.
+#[derive(Debug, Clone, Serialize)]
+pub struct Spot {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    pub url: String,
+}
+
+/// The links among the words read in a picture of `width` by `height`. A link the reader split in two, as
+/// "https: //example.com", is found too.
+pub fn link_spots(lines: &[Vec<crate::ocr::Word>], width: u32, height: u32) -> Vec<Spot> {
+    let (fw, fh) = (width.max(1) as f32, height.max(1) as f32);
+    let mut spots = Vec::new();
+    for line in lines {
+        let mut i = 0;
+        while i < line.len() {
+            let one = &line[i];
+            // A word that looks like the start of an address, together with the next.
+            let two = line.get(i + 1).filter(|_| one.text.ends_with(':') || one.text.ends_with('/'));
+            let joined = two.and_then(|n| link_word(&format!("{}{}", one.text, n.text)).map(|u| (u, n)));
+            let found = match joined {
+                Some((url, next)) => Some((url, next.x + next.w - one.x, one.h.max(next.h), 2)),
+                None => link_word(&one.text).map(|u| (u, one.w, one.h, 1)),
+            };
+            match found {
+                Some((url, w, h, used)) => {
+                    spots.push(Spot { x: one.x / fw, y: one.y / fh, w: w / fw, h: h / fh, url });
+                    i += used;
+                }
+                None => i += 1,
+            }
+        }
+    }
+    spots
+}
+
+/// A word that is an address by the same rules as in text: with `https://`, or ending in a known domain.
+fn link_word(word: &str) -> Option<String> {
+    let looks = LINK.is_match(word) || BARE.find(word).is_some_and(|m| m.start() == 0);
+    looks.then(|| clean_link(word)).flatten()
+}
+
 fn clean_link(raw: &str) -> Option<String> {
     let mut s: String = raw.split_whitespace().collect();
     // Punctuation that belongs to the sentence around it, and dots from a shortened address bar.
@@ -205,6 +254,18 @@ mod tests {
 
     fn values(text: &str) -> Vec<(FactKind, String)> {
         find(text, "").into_iter().map(|f| (f.kind, f.value)).collect()
+    }
+
+    #[test]
+    fn links_are_found_where_they_are_in_the_picture() {
+        let w = |text: &str, x: f32| crate::ocr::Word { text: text.into(), x, y: 50.0, w: text.len() as f32 * 8.0, h: 16.0 };
+        let lines = vec![vec![w("See", 10.0), w("github.com/yazidha09.", 50.0), w("and", 230.0), w("https:", 270.0), w("//example.com/x", 320.0)]];
+        let spots = link_spots(&lines, 1000, 200);
+        let urls: Vec<&str> = spots.iter().map(|s| s.url.as_str()).collect();
+        assert_eq!(urls, ["https://github.com/yazidha09", "https://example.com/x"]);
+        assert!((spots[0].x - 0.05).abs() < 1e-6 && (spots[0].y - 0.25).abs() < 1e-6);
+        assert!(spots[1].w > 0.15, "both halves: {}", spots[1].w);
+        assert!(link_spots(&[vec![w("version", 0.0), w("1.2.3", 70.0), w("hello", 120.0)]], 100, 100).is_empty(), "no host, no link");
     }
 
     #[test]

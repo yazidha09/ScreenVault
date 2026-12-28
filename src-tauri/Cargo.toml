@@ -20,6 +20,7 @@ tauri-plugin-global-shortcut = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater = { version = "2", default-features = false, features = ["native-tls", "system-proxy"] }
+qrcode = { version = "0.15", default-features = false }
 
 [target."cfg(windows)".dependencies]
 windows = { version = "0.62.2", features = [
@@ -43,6 +44,8 @@ windows = { version = "0.62.2", features = [
     "Win32_UI_Controls",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
+    "Win32_UI_Accessibility",
+    "Win32_System_Variant",
     "Win32_UI_WindowsAndMessaging",
 ] }
 

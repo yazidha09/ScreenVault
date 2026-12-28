@@ -42,6 +42,8 @@ const SORTS: [Sort, string][] = [
 ];
 
 interface Props {
+  /** Opens the window that takes screenshots from a phone. */
+  onPhone: () => void;
   title: string;
   text: string;
   onText: (t: string) => void;
@@ -113,6 +115,7 @@ export function Toolbar(p: Props) {
               <div className="menu">
                 <button onClick={() => (close(), void pickAndImport(false))}>Images…</button>
                 <button onClick={() => (close(), void pickAndImport(true))}>Folder…</button>
+                <button onClick={() => (close(), p.onPhone())}>From your phone…</button>
               </div>
             )}
           </Popover>

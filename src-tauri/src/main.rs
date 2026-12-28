@@ -1,6 +1,7 @@
 //! Desktop shell: window, tray, shortcut, and the bridge between the interface and the engine.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod address;
 mod capture;
 mod commands;
 mod editor;
@@ -11,6 +12,7 @@ mod program;
 mod languages;
 mod locked;
 mod paste;
+mod phone;
 mod portable;
 mod quick;
 mod record;
@@ -443,6 +445,7 @@ fn main() {
                 WindowEvent::CloseRequested { api, .. } => {
                     if window.label() == "main" {
                         locked::lock(app); // what is locked away is not left open behind a closed window
+                        phone::stop(); // nor the page for the phone
                     }
                     let in_tray = app.try_state::<Vault>().is_some_and(|v| v.pipeline.settings().keep_in_tray);
                     if window.label() == editor::LABEL {
@@ -538,6 +541,9 @@ fn main() {
             commands::cleanup_suggestions,
             commands::trim,
             commands::gif_length,
+            commands::link_spots,
+            commands::phone_start,
+            commands::phone_stop,
             commands::reveal,
             commands::open_file,
             commands::get_settings,

@@ -78,6 +78,8 @@ pub enum HudButton {
 pub struct Source {
     pub title: String,
     pub program: String,
+    /// The window itself, to ask it more (see address.rs).
+    pub handle: isize,
 }
 
 pub enum Picked {
@@ -86,6 +88,8 @@ pub enum Picked {
     Area { area: Rect, mode: Mode, from: Option<Source> },
     /// `#RRGGBB`
     Color(String),
+    /// What the ruler measured, as "240 px".
+    Length(String),
     /// Several parts marked with Ctrl, in order; `together`: joined into one picture.
     Parts { parts: Vec<(Shot, Option<Source>)>, together: bool },
     Cancelled,
@@ -244,7 +248,7 @@ fn grab_screen() -> Result<(Shot, Option<Source>)> {
         GetWindowThreadProcessId(front, Some(&mut owner));
         let ours = owner == windows::Win32::System::Threading::GetCurrentProcessId();
         let source = (!front.is_invalid() && !title.is_empty() && !ours)
-            .then(|| Source { program: crate::program::name_of(front, &title), title });
+            .then(|| Source { program: crate::program::name_of(front, &title), title, handle: front.0 as isize });
         Ok((Shot { rgba, width: w as u32, height: h as u32 }, source))
     }
 }
@@ -518,6 +522,7 @@ impl State {
             let from = p.overlay.subject(&area).map(|w| Source {
                 title: w.title.clone(),
                 program: crate::program::name_of(HWND(w.handle as *mut _), &w.title),
+                handle: w.handle,
             });
             if mode.is_live() {
                 return Picked::Area { area: on_desktop, mode, from };
@@ -556,6 +561,7 @@ impl State {
                     let from = p.overlay.subject(area).map(|w| Source {
                         title: w.title.clone(),
                         program: crate::program::name_of(HWND(w.handle as *mut _), &w.title),
+                        handle: w.handle,
                     });
                     (Shot { rgba, width, height }, from)
                 })
@@ -598,7 +604,7 @@ impl State {
         match key {
             VK_ESCAPE => self.cancel(),
             VK_SPACE => o.moving = true,
-            VK_RETURN => {
+            VK_RETURN if !o.measuring => {
                 let area = o.selection();
                 self.take(area);
             }
@@ -634,7 +640,17 @@ impl State {
                 };
                 self.refresh(true);
             }
+            VK_C if o.measuring => {
+                if let Some(length) = o.length() {
+                    self.finish(|_| Picked::Length(length));
+                }
+            }
             VK_C => self.finish(|p| Picked::Color(p.overlay.color())),
+            VK_M => {
+                let on = !o.measuring;
+                o.measure(on);
+                self.refresh(true);
+            }
             VK_LEFT => nudge(-1, 0),
             VK_RIGHT => nudge(1, 0),
             VK_UP => nudge(0, -1),
@@ -757,6 +773,8 @@ extern "system" fn overlay_proc(window: HWND, msg: u32, w: WPARAM, l: LPARAM) ->
         WM_WORK => with_state(State::run_work),
         WM_MOUSEMOVE => with_state(|s| {
             if let Some(p) = &mut s.pick {
+                const MK_SHIFT: usize = 0x0004; // in the mouse messages' key flags
+                p.overlay.straight = w.0 & MK_SHIFT != 0;
                 p.overlay.point_at(point(l));
                 s.refresh(false);
             }
@@ -780,6 +798,15 @@ extern "system" fn overlay_proc(window: HWND, msg: u32, w: WPARAM, l: LPARAM) ->
             }
         }),
         WM_LBUTTONUP => with_state(|s| {
+            // A measurement stays on the screen; nothing is captured.
+            if let Some(p) = s.pick.as_mut().filter(|p| p.overlay.measuring) {
+                p.overlay.point_at(point(l));
+                p.overlay.release_drag();
+                // SAFETY: releases the capture taken when the button went down.
+                let _ = unsafe { ReleaseCapture() };
+                s.refresh(true);
+                return;
+            }
             let area = s.pick.as_mut().filter(|p| p.overlay.is_pressed()).map(|p| {
                 p.overlay.point_at(point(l));
                 p.overlay.selection()

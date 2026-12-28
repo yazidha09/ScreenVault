@@ -22,6 +22,7 @@ import {
 import { Duplicates } from "./components/Duplicates";
 import { Cleanup } from "./components/Cleanup";
 import { Trim } from "./components/Trim";
+import { PhoneDialog } from "./components/PhoneDialog";
 import { Vault } from "./components/Vault";
 import { Empty, NoMatches } from "./components/Empty";
 import { Gallery } from "./components/Gallery";
@@ -29,7 +30,7 @@ import { Icon, type IconName } from "./components/Icon";
 import { type Command, Palette, ShortcutHelp } from "./components/Palette";
 import { PdfDialog } from "./components/PdfDialog";
 import { copySmaller, Lightbox, pinItem, Preview } from "./components/Preview";
-import { reportJob, Settings, SIZES, type Tab, THEMES } from "./components/Settings";
+import { reportJob, Settings, SIZES, type Tab, THEMES, withTheme } from "./components/Settings";
 import { createLabel, Sidebar, type View } from "./components/Sidebar";
 import { Thanks } from "./components/Thanks";
 import { Update } from "./components/Update";
@@ -75,6 +76,7 @@ const ACTION_ICONS: Partial<Record<ActionId, IconName>> = {
   draw: "edit",
   importFiles: "import",
   importFolder: "import",
+  fromPhone: "phone",
   paste: "image",
   goAll: "grid",
   goRecent: "clock",
@@ -139,6 +141,9 @@ export function App() {
   const [pdf, setPdf] = useState<number[] | null>(null);
   /** A recording being trimmed. */
   const [trimming, setTrimming] = useState<Item | null>(null);
+  /** The window for screenshots from a phone is open. */
+  const [phone, setPhone] = useState(false);
+  const closePhone = useCallback(() => setPhone(false), []);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const browsing = !["duplicates", "cleanup", "vault", "settings"].includes(view.page);
@@ -517,6 +522,7 @@ export function App() {
     draw: one && !isVideo(one) && !isPdf(one) ? () => attempt(api.edit(one.id)) : undefined,
     importFiles: () => pickAndImport(false),
     importFolder: () => pickAndImport(true),
+    fromPhone: () => setPhone(true),
     paste: async () => {
       const id = await attempt(api.pasteImage());
       if (id === undefined) return;
@@ -555,7 +561,7 @@ export function App() {
     theme: () => {
       const at = THEMES.findIndex((t) => t[0] === s?.theme);
       const [id, name] = THEMES[(at + 1) % THEMES.length];
-      void save({ theme: id });
+      void save(withTheme(id));
       toast(`Theme: ${name}`);
     },
   };
@@ -630,7 +636,7 @@ export function App() {
         title: `Theme: ${name}`,
         group: "Appearance",
         icon: "palette",
-        run: () => save({ theme: id }),
+        run: () => save(withTheme(id)),
       });
     return list;
   };
@@ -669,6 +675,7 @@ export function App() {
       {browsing && (
         <main>
           <Toolbar
+            onPhone={() => setPhone(true)}
             title={title}
             text={text}
             onText={(t) => {
@@ -701,6 +708,7 @@ export function App() {
             items={items}
             layout={layout}
             cardSize={s?.thumbSize ?? cachedSettings().thumbSize ?? 208}
+            density={s?.density ?? cachedSettings().density ?? "normal"}
             wholeImages={s?.thumbFit === "whole"}
             captions={s?.captions ?? true}
             onResize={onResize}
@@ -794,6 +802,7 @@ export function App() {
         />
       )}
       {zoomed && <Lightbox item={zoomed} onClose={closeZoom} onStep={step} />}
+      {phone && <PhoneDialog onClose={closePhone} />}
       {trimming && (
         <Trim
           item={trimming}

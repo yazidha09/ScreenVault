@@ -74,6 +74,8 @@ export interface Detail extends Item {
   managed: boolean;
   /** Title of the window it was captured from. */
   windowTitle: string | null;
+  /** The page a browser showed, to go back to. */
+  pageUrl: string | null;
   sourcePath: string | null;
   fileExists: boolean;
   tagIds: number[];
@@ -161,12 +163,17 @@ export interface Settings {
   ocrEnabled: boolean;
   ocrLanguage: string;
   keepInTray: boolean;
-  theme: "dark" | "midnight" | "light" | "paper" | "system";
+  theme: "dark" | "midnight" | "light" | "paper" | "system" | "ocean" | "forest" | "sunset" | "grape" | "arctic" | "rose" | "sand" | "contrast" | "silver" | "graphite";
   accent: string;
   thumbSize: number;
   thumbFit: "fill" | "whole";
   captions: boolean;
   zoom: number;
+  corners: "sharp" | "normal" | "round";
+  density: "compact" | "normal" | "roomy";
+  typeface: "standard" | "geometric";
+  glow: boolean;
+  motion: boolean;
   startPage: "all" | "recent" | "favorites";
   shortcuts: Record<string, string>;
   quickShortcut: string;
@@ -174,6 +181,7 @@ export interface Settings {
   textShortcut: string;
   captureTool: "screenVault" | "windows";
   tagCaptures: "program" | "windowTitle" | "off";
+  rememberPages: boolean;
   copyImageAfterCapture: boolean;
   afterCapture: AfterCapture;
   copyTextAfterCapture: boolean;
@@ -212,6 +220,20 @@ export interface Smaller {
   before: number;
   width: number;
   height: number;
+}
+/** The page a phone sends screenshots to: its address and QR code, row by row ("1" dark). */
+export interface PhoneSession {
+  address: string;
+  size: number;
+  code: string;
+}
+/** A link in a picture, in fractions of its width and height. */
+export interface Spot {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  url: string;
 }
 export interface VaultStatus {
   exists: boolean;
@@ -357,6 +379,11 @@ export const api = {
   editorPrivate: () => invoke<PrivateSpot[]>("editor_private"),
   editorClose: (keep: boolean) => invoke<void>("editor_close", { keep }),
   openFact: (f: Fact) => invoke<void>("open_fact", { kind: f.kind, value: f.value }),
+  /** Opens a web address in the browser; only http and https ones. */
+  openLink: (url: string) => invoke<void>("open_fact", { kind: "link", value: url }),
+  linkSpots: (id: number) => invoke<Spot[]>("link_spots", { id }),
+  phoneStart: () => invoke<PhoneSession>("phone_start"),
+  phoneStop: () => invoke<void>("phone_stop"),
   toggleQuick: () => invoke<void>("toggle_quick"),
   hideQuick: () => invoke<void>("hide_quick"),
   takeOpening: () => invoke<number | null>("take_opening"),

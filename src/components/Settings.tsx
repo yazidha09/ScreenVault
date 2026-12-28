@@ -1,6 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useState } from "react";
 import { api, type JobReport, type Labels, type PicturesState, type ProjectPage, type Settings as Values, type Stats } from "../api";
 import { bytes, number, plural } from "../format";
 import { ask, attempt, toast } from "../overlays";
@@ -157,6 +157,12 @@ function General({ hook, s }: TabProps) {
               </select>
             </Field>
             <Toggle
+              name="Remember the web page"
+              hint="Screenshots of a browser keep the address of the page, for a Go there button. Read from the address bar once, when you capture, and kept on this computer."
+              on={s.rememberPages}
+              set={(v) => save({ rememberPages: v })}
+            />
+            <Toggle
               name="Copy the image"
               hint="Ready to paste right after the capture."
               on={s.copyImageAfterCapture}
@@ -275,11 +281,53 @@ function videoSize(fps: number, quality: Values["videoQuality"]) {
 
 export const THEMES: [Values["theme"], string][] = [
   ["dark", "Dark"],
-  ["midnight", "Midnight"],
   ["light", "Light"],
+  ["silver", "Silver"],
+  ["graphite", "Graphite"],
+  ["ocean", "Ocean"],
+  ["forest", "Forest"],
+  ["sunset", "Sunset"],
+  ["grape", "Grape"],
+  ["arctic", "Arctic"],
+  ["rose", "Rose"],
+  ["sand", "Sand"],
   ["paper", "Paper"],
+  ["midnight", "Midnight"],
+  ["contrast", "High contrast"],
   ["system", "Same as Windows"],
 ];
+/** The accent each theme was made with; picking the theme brings it along, and it can be changed after. */
+const THEME_ACCENTS: Partial<Record<Values["theme"], string>> = {
+  dark: "#7c8cff",
+  light: "#5b6cf0",
+  ocean: "#3d9bff",
+  forest: "#3ccf7d",
+  sunset: "#ff7a59",
+  grape: "#b388ff",
+  arctic: "#88c0d0",
+  rose: "#e0517f",
+  sand: "#c07a2c",
+  paper: "#b8772e",
+  midnight: "#7c8cff",
+  contrast: "#ffd400",
+  silver: "#007aff",
+  graphite: "#0a84ff",
+};
+/** The settings that picking a theme changes. */
+export const withTheme = (theme: Values["theme"]): Partial<Values> => ({ theme, ...(THEME_ACCENTS[theme] ? { accent: THEME_ACCENTS[theme] } : {}) });
+
+/** A row of choices, one of them chosen. */
+function Choice<T extends string>({ value, options, set }: { value: T; options: [T, string][]; set: (v: T) => void }) {
+  return (
+    <div className="segmented text" role="group">
+      {options.map(([id, name]) => (
+        <button key={id} aria-pressed={value === id} onClick={() => set(id)}>
+          {name}
+        </button>
+      ))}
+    </div>
+  );
+}
 export const SIZES = { min: 140, max: 360, step: 20 };
 
 function Appearance({ hook, s }: TabProps) {
@@ -287,16 +335,27 @@ function Appearance({ hook, s }: TabProps) {
   const accents = ["#7c8cff", ...COLORS];
   return (
     <>
-      <Group title="Colors">
-        <div className="themes" role="group" aria-label="Theme">
+      <Group title="Theme">
+        <div className="theme-gallery" role="group" aria-label="Theme">
           {THEMES.map(([id, name]) => (
-            <button key={id} aria-pressed={s.theme === id} onClick={() => save({ theme: id })}>
-              <span className="sample" data-theme={id === "system" ? "dark" : id}>
+            <button key={id} data-id={id} aria-pressed={s.theme === id} onClick={() => save(withTheme(id))}>
+              <span
+                className="mini"
+                data-theme={id === "system" ? "dark" : id}
+                style={{ "--accent": THEME_ACCENTS[id] ?? s.accent } as CSSProperties}
+              >
                 <i />
-                <b />
-                <b />
+                <span>
+                  <b />
+                  <b />
+                  <b />
+                  <b />
+                </span>
               </span>
-              {name}
+              <span className="label">
+                {name}
+                {s.theme === id && <Icon name="check" size={15} />}
+              </span>
             </button>
           ))}
         </div>
@@ -310,6 +369,19 @@ function Appearance({ hook, s }: TabProps) {
             </label>
           </div>
         </Field>
+      </Group>
+      <Group title="Style">
+        <Field name="Corners">
+          <Choice value={s.corners} options={[["sharp", "Sharp"], ["normal", "Soft"], ["round", "Round"]]} set={(v) => save({ corners: v })} />
+        </Field>
+        <Field name="Spacing">
+          <Choice value={s.density} options={[["compact", "Compact"], ["normal", "Normal"], ["roomy", "Roomy"]]} set={(v) => save({ density: v })} />
+        </Field>
+        <Field name="Font">
+          <Choice value={s.typeface} options={[["standard", "Standard"], ["geometric", "Geometric"]]} set={(v) => save({ typeface: v })} />
+        </Field>
+        <Toggle name="Background glow" hint="A soft glow of the theme's colors behind the panels." on={s.glow} set={(v) => save({ glow: v })} />
+        <Toggle name="Animations" hint="Things slide and fade in. Off, they simply appear." on={s.motion} set={(v) => save({ motion: v })} />
       </Group>
       <Group title="Gallery">
         <Field name="Thumbnail size" hint="Or hold Ctrl and turn the wheel over the gallery.">

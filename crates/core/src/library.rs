@@ -66,6 +66,8 @@ pub struct Detail {
     pub source_path: Option<String>,
     /// Title of the window it was captured from.
     pub window_title: Option<String>,
+    /// The page a browser showed then, to go back to.
+    pub page_url: Option<String>,
     pub file_exists: bool,
     pub tag_ids: Vec<i64>,
     pub collection_ids: Vec<i64>,
@@ -85,13 +87,15 @@ pub struct NewScreenshot {
     pub window_title: Option<String>,
     pub source_mtime: Option<i64>,
     pub duration: Option<i64>,
+    /// The page a browser showed, when it was captured.
+    pub page_url: Option<String>,
 }
 
 pub fn insert(c: &Connection, n: &NewScreenshot) -> Result<i64> {
     c.prepare_cached(
         "INSERT INTO screenshots (file_path, filename, captured_at, imported_at, file_size, file_format,
-                                  sha256, managed, source_path, source_mtime, window_title, duration)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                                  sha256, managed, source_path, source_mtime, window_title, duration, page_url)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
     )?
     .execute(params![
         n.file_path.to_string_lossy(),
@@ -106,6 +110,7 @@ pub fn insert(c: &Connection, n: &NewScreenshot) -> Result<i64> {
         n.source_mtime,
         n.window_title,
         n.duration,
+        n.page_url,
     ])?;
     Ok(c.last_insert_rowid())
 }
@@ -122,7 +127,7 @@ pub fn detail(db: &Db, id: i64) -> Result<Detail> {
     db.read(|c| {
         let sql = format!(
             "SELECT {ITEM_COLUMNS}, s.file_path, s.imported_at, s.ocr_text, s.processing_error, s.managed, s.source_path,
-                    s.window_title, s.codes
+                    s.window_title, s.codes, s.page_url
              FROM screenshots s WHERE s.id = ?1"
         );
         let mut d = c
@@ -141,6 +146,7 @@ pub fn detail(db: &Db, id: i64) -> Result<Detail> {
                     managed: r.get(at(4))?,
                     source_path: r.get(at(5))?,
                     window_title: r.get(at(6))?,
+                    page_url: r.get(at(8))?,
                     facts,
                     file_exists: false,
                     tag_ids: Vec::new(),

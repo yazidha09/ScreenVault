@@ -169,6 +169,7 @@ proc-macro2 1.0.107 | MIT OR Apache-2.0 | https://github.com/dtolnay/proc-macro2
 pxfm 0.2.2 | BSD-3-Clause OR Apache-2.0 | https://github.com/awxkee/pxfm
 quick-error 2.0.1 | MIT/Apache-2.0 | http://github.com/tailhook/quick-error
 quick-xml 0.42.0 | MIT | https://github.com/tafia/quick-xml
+qrcode 0.15.0 | MIT OR Apache-2.0 | https://github.com/kennytm/qrcode-rust
 quote 1.0.47 | MIT OR Apache-2.0 | https://github.com/dtolnay/quote
 raw-window-handle 0.6.2 | MIT OR Apache-2.0 OR Zlib | https://github.com/rust-windowing/raw-window-handle
 rawpointer 0.2.1 | MIT/Apache-2.0 | https://github.com/bluss/rawpointer/

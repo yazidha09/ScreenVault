@@ -14,6 +14,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0005_windows.sql"),
     include_str!("../migrations/0006_pictures.sql"),
     include_str!("../migrations/0007_vault.sql"),
+    include_str!("../migrations/0008_pages.sql"),
 ];
 const MAX_IDLE_READERS: usize = 6;
 

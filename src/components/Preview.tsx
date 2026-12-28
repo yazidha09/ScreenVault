@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import {
   api,
   type Detail,
@@ -11,6 +11,7 @@ import {
   type LabelKind,
   type Labels,
   pageUrl,
+  type Spot,
   pagesKept,
   pagesShown,
   thumbUrl,
@@ -59,6 +60,7 @@ export function Preview({ item, labels, onClose, onStep, onZoom, onDelete, onRen
   const [detail, setDetail] = useState<Detail | null>(null);
   const [failed, setFailed] = useState(false);
   const id = item.id;
+  const stageImage = useRef<HTMLImageElement>(null);
 
   const load = useCallback(async () => {
     try {
@@ -158,6 +160,7 @@ export function Preview({ item, labels, onClose, onStep, onZoom, onDelete, onRen
           ) : (
             <img
               key={id}
+              ref={stageImage}
               src={fullUrl(id)}
               alt={item.filename}
               style={{
@@ -167,6 +170,7 @@ export function Preview({ item, labels, onClose, onStep, onZoom, onDelete, onRen
               onError={() => setFailed(true)}
             />
           )}
+          <LinkSpots id={id} image={stageImage} active={!failed && !!d?.facts.some((f) => f.kind === "link" && !f.fromCode)} />
         </button>
         )}
 
@@ -174,6 +178,15 @@ export function Preview({ item, labels, onClose, onStep, onZoom, onDelete, onRen
           <h2 className="selectable">{item.filename}</h2>
           {action("edit", "Rename", onRename)}
         </div>
+        {d?.pageUrl && (
+          <button className="go-there" title={d.pageUrl} onClick={() => void attempt(api.openLink(d.pageUrl!))}>
+            <Icon name="open" size={15} />
+            <span>Go there</span>
+            <span className="host" translate="no">
+              {siteOf(d.pageUrl)}
+            </span>
+          </button>
+        )}
 
         {d?.error && (
           <div className="notice bad">
@@ -435,8 +448,68 @@ function LabelPicker({ kind, all, chosen, id, onChanged }: PickerProps) {
 }
 
 /** Full-window viewer. Wheel zooms around the pointer, dragging pans. */
+/** "github.com" for "https://www.github.com/x". */
+const siteOf = (url: string) => {
+  try {
+    return new URL(url).host.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+};
+
+/** The links in a picture, clickable right where they are. Read from the picture when it is shown. */
+function LinkSpots({ id, image, active }: { id: number; image: RefObject<HTMLImageElement | null>; active: boolean }) {
+  const [spots, setSpots] = useState<Spot[]>([]);
+  const [box, setBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  useEffect(() => {
+    setSpots([]);
+    if (!active) return;
+    let live = true;
+    api.linkSpots(id).then(
+      (s) => live && setSpots(s),
+      () => {},
+    );
+    return () => void (live = false);
+  }, [id, active]);
+  useEffect(() => {
+    const img = image.current;
+    if (!img || !spots.length) return;
+    const measure = () => setBox({ left: img.offsetLeft, top: img.offsetTop, width: img.offsetWidth, height: img.offsetHeight });
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(img);
+    img.addEventListener("load", measure);
+    return () => {
+      observer.disconnect();
+      img.removeEventListener("load", measure);
+    };
+  }, [image, spots]);
+  if (!active || !spots.length || !box) return null;
+  const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
+  return (
+    <span className="spots" style={box}>
+      {spots.map((s, i) => (
+        <span
+          key={i}
+          role="link"
+          className="spot"
+          title={s.url}
+          style={{ left: `${s.x * 100}%`, top: `${s.y * 100}%`, width: `${s.w * 100}%`, height: `${s.h * 100}%` }}
+          onPointerDown={stop}
+          onPointerUp={stop}
+          onClick={(e) => {
+            e.stopPropagation();
+            void attempt(api.openLink(s.url));
+          }}
+        />
+      ))}
+    </span>
+  );
+}
+
 export function Lightbox({ item, onClose, onStep }: { item: Item; onClose: () => void; onStep: (by: number) => void }) {
   const [view, setView] = useState({ scale: 1, x: 0, y: 0 });
+  const image = useRef<HTMLImageElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
   const moved = useRef(false);
@@ -492,12 +565,15 @@ export function Lightbox({ item, onClose, onStep }: { item: Item; onClose: () =>
         <video key={item.id} src={fullUrl(item.id)} poster={thumbUrl(item.id)} controls autoPlay loop />
       ) : (
         <img
+          ref={image}
           src={fullUrl(item.id)}
           alt={item.filename}
           draggable={false}
           style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
         />
       )}
+      {/* Only while not zoomed: the links stay where the picture was. */}
+      <LinkSpots id={item.id} image={image} active={!isVideo(item) && !isPdf(item) && view.scale === 1 && view.x === 0 && view.y === 0} />
       <button className="icon prev" onClick={() => onStep(-1)} aria-label="Previous">
         <Icon name="left" size={24} />
       </button>

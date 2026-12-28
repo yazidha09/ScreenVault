@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.9.0
+
+- Go there: a screenshot of Chrome, Edge, Brave, Firefox, Opera or Vivaldi remembers the page it shows, and its
+  preview has a "Go there" button that opens that page again. The address is read once from the browser's address bar
+  when you capture, and stays on your computer. Settings, Capture, "Remember the web page" turns it off.
+- Links in pictures are clickable: web addresses in a screenshot are underlined right where they are, in the preview
+  and at full size. Click one to open it.
+- Screenshots from your phone, over your Wi-Fi: Import, "From your phone…" shows a QR code. Scan it with the phone's
+  camera, choose screenshots on the page that opens, and they arrive in your library. No app on the phone, no account,
+  nothing through the internet. The page exists only while the window is open, only on your home network, and only
+  for whoever scanned the code.
+- A fresh look: colorful icons in the sidebar, a livelier capture button, cards that lift, a soft glow of color
+  behind the panels, rounder dialogs.
+- 15 themes, picked from a gallery of small previews in Settings, Appearance: new are Ocean, Forest, Sunset, Grape,
+  Arctic, Rose, Sand, High contrast, and Silver and Graphite, calm greys and blue in the manner of macOS. Each comes
+  with its own accent color, which can still be changed.
+- Make it yours: corners sharp, soft or round; compact, normal or roomy spacing; a standard or geometric font; the
+  background glow and the animations on or off.
+- A ruler on the capture screen: press M, then drag to measure a distance in pixels. Shift keeps the line straight, C
+  copies the length, M goes back to capturing.
+
 ## 0.8.9
 
 - Print Screen works right after restarting the computer. ScreenVault used to give the key back to the Windows tool

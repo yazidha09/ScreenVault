@@ -17,6 +17,7 @@ export const ACTIONS = [
   { id: "captureTable", group: "Add", title: "Copy a table from screen", keys: "" },
   { id: "importFiles", group: "Add", title: "Import images", keys: "Ctrl+O" },
   { id: "importFolder", group: "Add", title: "Import a folder", keys: "Ctrl+Shift+O" },
+  { id: "fromPhone", group: "Add", title: "Get screenshots from your phone", keys: "" },
   { id: "paste", group: "Add", title: "Add image from clipboard", keys: "Ctrl+V" },
 
   { id: "goAll", group: "Go to", title: "All screenshots", keys: "Ctrl+1" },

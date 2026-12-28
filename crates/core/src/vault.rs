@@ -49,6 +49,8 @@ pub struct Info {
     pub favorite: bool,
     pub tags: Vec<String>,
     pub collections: Vec<String>,
+    #[serde(default)]
+    pub page_url: Option<String>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -223,7 +225,7 @@ fn lock_one(db: &Db, key: &Key, dir: &Path, cache_dir: &Path, id: i64) -> Result
         let (tags, collections) = (names(Kind::Tag)?, names(Kind::Collection)?);
         Ok(c.query_row(
             "SELECT file_path, filename, captured_at, imported_at, width, height, file_size, file_format, duration,
-                    ocr_text, window_title, favorite, managed, source_path
+                    ocr_text, window_title, favorite, managed, source_path, page_url
              FROM screenshots WHERE id = ?1",
             [id],
             |r| {
@@ -241,6 +243,7 @@ fn lock_one(db: &Db, key: &Key, dir: &Path, cache_dir: &Path, id: i64) -> Result
                     favorite: r.get(11)?,
                     tags: tags.clone(),
                     collections: collections.clone(),
+                    page_url: r.get(14)?,
                 };
                 Ok((r.get(0)?, info, r.get(12)?, r.get(13)?))
             },
@@ -361,8 +364,8 @@ fn take_out_one(db: &Db, key: &Key, dir: &Path, storage_dir: &Path, id: &str) ->
     let saved = db.write(|tx| {
         tx.execute(
             "INSERT INTO screenshots (file_path, filename, captured_at, imported_at, width, height, file_size, file_format,
-                 sha256, managed, ocr_text, text_edited, window_title, duration, favorite, processing_status)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 1, ?10, 2, ?11, ?12, ?13, 'pending')",
+                 sha256, managed, ocr_text, text_edited, window_title, duration, favorite, processing_status, page_url)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 1, ?10, 2, ?11, ?12, ?13, 'pending', ?14)",
             params![
                 dest.to_string_lossy(),
                 filename,
@@ -377,6 +380,7 @@ fn take_out_one(db: &Db, key: &Key, dir: &Path, storage_dir: &Path, id: &str) ->
                 info.window_title,
                 info.duration,
                 info.favorite,
+                info.page_url,
             ],
         )?;
         let shot = tx.last_insert_rowid();

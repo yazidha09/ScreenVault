@@ -88,6 +88,16 @@ pub fn look(theme: Theme) -> (Option<tauri::Theme>, Color) {
         Theme::Light => (Some(tauri::Theme::Light), Color(0xe9, 0xeb, 0xef, 255)),
         Theme::Paper => (Some(tauri::Theme::Light), Color(0xe8, 0xe1, 0xd0, 255)),
         Theme::System => (None, Color(0x0c, 0x0d, 0x10, 255)),
+        Theme::Ocean => (Some(tauri::Theme::Dark), Color(0x07, 0x11, 0x1f, 255)),
+        Theme::Forest => (Some(tauri::Theme::Dark), Color(0x0a, 0x12, 0x0e, 255)),
+        Theme::Sunset => (Some(tauri::Theme::Dark), Color(0x16, 0x0e, 0x1c, 255)),
+        Theme::Grape => (Some(tauri::Theme::Dark), Color(0x12, 0x0e, 0x1d, 255)),
+        Theme::Arctic => (Some(tauri::Theme::Dark), Color(0x1b, 0x20, 0x29, 255)),
+        Theme::Rose => (Some(tauri::Theme::Light), Color(0xf3, 0xe6, 0xea, 255)),
+        Theme::Sand => (Some(tauri::Theme::Light), Color(0xec, 0xe4, 0xd6, 255)),
+        Theme::Contrast => (Some(tauri::Theme::Dark), Color(0, 0, 0, 255)),
+        Theme::Silver => (Some(tauri::Theme::Light), Color(0xe3, 0xe3, 0xe8, 255)),
+        Theme::Graphite => (Some(tauri::Theme::Dark), Color(0x16, 0x16, 0x18, 255)),
     }
 }
 

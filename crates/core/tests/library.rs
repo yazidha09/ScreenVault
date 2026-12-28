@@ -239,7 +239,7 @@ fn captures_are_tagged_with_their_window() {
     let app = App::new(|_| {});
     let shoot = |seed, title: &str, tag| {
         let rgba = image::DynamicImage::ImageRgb8(pattern(seed)).into_rgba8().into_raw();
-        let from = CapturedFrom { title: title.into(), tag };
+        let from = CapturedFrom { title: title.into(), tag, page: None };
         let id = app.pipeline.add_image(rgba, 320, 200, "Capture", Some(&from)).unwrap();
         app.settle();
         library::detail(&app.db, id).unwrap()
@@ -696,7 +696,7 @@ fn recordings_join_the_library() {
     }
     video.finish(800).unwrap();
     animation.finish(800).unwrap();
-    let from = CapturedFrom { title: "Some game".into(), tag: Some(CaptureTag::Program("Game".into())) };
+    let from = CapturedFrom { title: "Some game".into(), tag: Some(CaptureTag::Program("Game".into())), page: None };
     for file in [&mp4, &gif] {
         let id = app.pipeline.add_recording(file, 800, Some(&from)).unwrap();
         assert!(!file.exists(), "moved into the library");
@@ -955,4 +955,17 @@ fn backups_keep_the_vault_locked() {
     let third = App::new(|_| {});
     vault::create(&third.db, "different").unwrap();
     assert_eq!(vault::restore(&third.db, &third.path("Vault"), &report.folder).unwrap(), (0, 1), "another vault's");
+}
+
+#[test]
+fn captures_remember_the_page_they_show() {
+    let app = App::new(|_| {});
+    let from = CapturedFrom { title: "ScreenVault - GitHub".into(), tag: None, page: Some("https://github.com/yazidha09/ScreenVault".into()) };
+    let img = image::DynamicImage::ImageRgb8(pattern(11));
+    let id = app.pipeline.add_image(img.to_rgba8().into_raw(), img.width(), img.height(), "Capture", Some(&from)).unwrap();
+    app.settle();
+    let detail = library::detail(&app.db, id).unwrap();
+    assert_eq!(detail.page_url.as_deref(), Some("https://github.com/yazidha09/ScreenVault"));
+    let edited = app.pipeline.add_edited(img.to_rgba8().into_raw(), img.width(), img.height(), id).unwrap();
+    assert_eq!(library::detail(&app.db, edited).unwrap().page_url, detail.page_url, "the edited copy leads there too");
 }

@@ -4,8 +4,8 @@ import { type Item, type Section, thumbUrl } from "../api";
 import { briefDate, bytes, clock, timelineSections } from "../format";
 import { Icon } from "./Icon";
 
-const GAP = 16;
-const PAD = 24;
+/** Space between cards, and around them, for each setting of Appearance, Spacing. */
+const SPACING = { compact: [8, 16], normal: [16, 24], roomy: [24, 32] } as const;
 const CAPTION = 50;
 const HEADING = 44;
 const LIST_ROW = 66;
@@ -23,6 +23,7 @@ interface Props {
   layout: "grid" | "list";
   /** Smallest card width in the grid. */
   cardSize: number;
+  density: keyof typeof SPACING;
   wholeImages: boolean;
   captions: boolean;
   /** Ctrl+wheel: 1 for larger, -1 for smaller. */
@@ -48,6 +49,7 @@ export function Gallery(p: Props) {
   const { items, layout, openId, onOpen, onZoom, onSelect, onLoadMore } = p;
   const scroller = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
+  const [GAP, PAD] = SPACING[p.density] ?? SPACING.normal;
 
   useLayoutEffect(() => {
     const el = scroller.current!;
@@ -56,7 +58,7 @@ export function Gallery(p: Props) {
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [PAD]);
 
   const { onResize } = p;
   useEffect(() => {

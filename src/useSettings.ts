@@ -25,6 +25,11 @@ export function applyLook(s: Partial<Settings>) {
   const root = document.documentElement;
   const theme = s.theme ?? "dark";
   root.dataset.theme = theme === "system" ? (darkSystem.matches ? "dark" : "light") : theme;
+  root.dataset.corners = s.corners ?? "normal";
+  root.dataset.density = s.density ?? "normal";
+  root.dataset.typeface = s.typeface ?? "standard";
+  root.dataset.glow = s.glow === false ? "off" : "on";
+  root.dataset.motion = s.motion === false ? "off" : "on";
   if (s.accent && /^#[0-9a-f]{6}$/i.test(s.accent)) {
     root.style.setProperty("--accent", s.accent);
     root.style.setProperty("--accent-text", readableOn(s.accent));

@@ -24,6 +24,53 @@ pub enum Theme {
     /// Warm and low in contrast.
     Paper,
     System,
+    /// Deep blue.
+    Ocean,
+    /// Dark green.
+    Forest,
+    /// Dusk purple with warm light.
+    Sunset,
+    /// Dark violet.
+    Grape,
+    /// Cool grey-blue.
+    Arctic,
+    /// Light, soft pink.
+    Rose,
+    /// Light, warm beige.
+    Sand,
+    /// Black and white, as clear as it gets.
+    Contrast,
+    /// Calm light greys and blue, in the manner of macOS.
+    Silver,
+    /// The same, dark.
+    Graphite,
+}
+
+/// How round the corners of panels, cards and buttons are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Corners {
+    Sharp,
+    Normal,
+    Round,
+}
+
+/// How much room there is between things.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Density {
+    Compact,
+    Normal,
+    Roomy,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Typeface {
+    /// Segoe UI, as Windows itself.
+    Standard,
+    /// Bahnschrift: narrower and more geometric. Part of Windows too.
+    Geometric,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -95,6 +142,13 @@ pub struct Settings {
     pub captions: bool,
     /// Interface size in percent.
     pub zoom: u16,
+    pub corners: Corners,
+    pub density: Density,
+    pub typeface: Typeface,
+    /// A soft glow of colour behind the panels.
+    pub glow: bool,
+    /// Things slide and fade; off, they simply appear.
+    pub motion: bool,
     /// Page shown at startup: `all`, `recent` or `favorites`.
     pub start_page: String,
     /// Shortcuts inside the window that differ from the defaults, by action; empty turns one off.
@@ -107,6 +161,8 @@ pub struct Settings {
     pub text_shortcut: String,
     pub capture_tool: CaptureTool,
     pub tag_captures: TagCaptures,
+    /// Captures of a browser keep the address of the page, to go back to it.
+    pub remember_pages: bool,
     /// The Windows tool always does this.
     pub copy_image_after_capture: bool,
     pub after_capture: AfterCapture,
@@ -169,6 +225,11 @@ impl Default for Settings {
             thumb_fit: ThumbFit::Fill,
             captions: true,
             zoom: 100,
+            corners: Corners::Normal,
+            density: Density::Normal,
+            typeface: Typeface::Standard,
+            glow: true,
+            motion: true,
             start_page: "all".into(),
             shortcuts: BTreeMap::new(),
             quick_shortcut: "Alt+Shift+F".into(),
@@ -176,6 +237,7 @@ impl Default for Settings {
             text_shortcut: "Alt+Shift+T".into(),
             capture_tool: CaptureTool::ScreenVault,
             tag_captures: TagCaptures::Program,
+            remember_pages: true,
             copy_image_after_capture: true,
             after_capture: AfterCapture::Pin,
             copy_text_after_capture: false,

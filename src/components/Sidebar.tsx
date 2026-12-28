@@ -27,7 +27,7 @@ export async function createLabel(kind: LabelKind): Promise<number | undefined> 
 
 export function Sidebar({ view, savedId, labels, progress, onView, onSaved, onLabelsChanged }: Props) {
   const item = (page: Page, icon: IconName, text: string) => (
-    <button className="nav" aria-current={savedId === null && view.page === page} onClick={() => onView({ page })}>
+    <button className="nav" data-page={page} aria-current={savedId === null && view.page === page} onClick={() => onView({ page })}>
       <Icon name={icon} />
       <span>{text}</span>
     </button>

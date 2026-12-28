@@ -37,6 +37,9 @@ Fast, free and private, for Windows. No account, nothing is uploaded.
 | **Searches inside PDFs** | Scanned ones too: every page is read like a screenshot, and a search shows the page it found. Optional. |
 | **Records the screen** | As a video with sound, or as a GIF, and trims it afterwards. |
 | **Captures long pages** | Scrolls by itself and makes one long picture. |
+| **Takes screenshots from your phone** | Scan a QR code, choose screenshots on the phone, and they arrive over your Wi-Fi. No app, no account, no cloud. |
+| **Measures** | A ruler on the capture screen measures distances in pixels. |
+| **Takes you back to the page** | A screenshot of a browser remembers the page, and its Go there button opens it again. Links in pictures are clickable right where they are. |
 | **Copies text out of pictures** | In English, French, Arabic, Russian, Chinese and more. And opens links, e-mail addresses and QR codes it finds in them. |
 | **Speaks French** | The whole app, if you like, and search that does not mind accents. |
 | **Stays out of the way** | Uses about 3 MB of memory while it waits next to the clock. |
@@ -89,7 +92,7 @@ ScreenVault.exe. Nothing is installed: everything stays in its Data folder. Its 
 > **Why does Windows warn me?** Windows shows this for every new program whose maker has not paid for a signing
 > certificate. It does not mean that something bad was found. Only continue if you downloaded the file from
 > **github.com/yazidha09/ScreenVault**. To be completely sure, compare its fingerprint with the one on the download
-> page. In PowerShell: `Get-FileHash "$HOME\Downloads\ScreenVault_0.8.9_x64-setup.exe"`
+> page. In PowerShell: `Get-FileHash "$HOME\Downloads\ScreenVault_0.9.0_x64-setup.exe"`
 
 This is an early version. It works well on the computers it has been tested on, but you may find problems others have
 not. Please [tell me about them](https://github.com/yazidha09/ScreenVault/issues/new?template=bug_report.yml).

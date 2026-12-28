@@ -114,7 +114,7 @@ pub fn restore(db: &Db, storage_dir: &Path, folder: &Path, progress: OnProgress)
     let mut stmt = src.prepare(
         "SELECT id, file_path, filename, captured_at, imported_at, width, height, file_size, file_format,
                 ocr_text, sha256, perceptual_hash, difference_hash, processing_status, source_path, source_mtime, favorite,
-                window_title, duration
+                window_title, duration, page_url
          FROM screenshots ORDER BY id",
     )?;
     let mut rows = stmt.query([])?;
@@ -148,8 +148,8 @@ pub fn restore(db: &Db, storage_dir: &Path, folder: &Path, progress: OnProgress)
                         tx.prepare_cached(
                             "INSERT INTO screenshots (file_path, filename, captured_at, imported_at, width, height,
                                  file_size, file_format, ocr_text, sha256, perceptual_hash, difference_hash,
-                                 processing_status, source_path, source_mtime, window_title, duration, managed, text_edited)
-                             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, 1, 2)",
+                                 processing_status, source_path, source_mtime, window_title, duration, managed, text_edited, page_url)
+                             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, 1, 2, ?18)",
                         )?
                         .execute(params![
                             dest.to_string_lossy(),
@@ -169,6 +169,7 @@ pub fn restore(db: &Db, storage_dir: &Path, folder: &Path, progress: OnProgress)
                             r.get::<_, Option<i64>>(15)?,
                             r.get::<_, Option<String>>(17)?,
                             r.get::<_, Option<i64>>(18)?,
+                            r.get::<_, Option<String>>(19)?,
                         ])?;
                         tx.last_insert_rowid()
                     }

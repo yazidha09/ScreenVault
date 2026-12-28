@@ -909,6 +909,39 @@ pub async fn cleanup_suggestions(app: AppHandle) -> Result<Vec<cleanup::Group>> 
     run(app, |_, v| cleanup::suggest(&v.db, screenvault_core::now_ms())).await
 }
 
+/// Where the links in a picture are, to click them right there. Read again from the picture: positions are
+/// not kept. Remembered for the last few pictures.
+#[tauri::command]
+pub async fn link_spots(app: AppHandle, id: i64) -> Result<Vec<facts::Spot>> {
+    static SEEN: Mutex<Vec<(i64, Vec<facts::Spot>)>> = Mutex::new(Vec::new());
+    if let Some((_, spots)) = SEEN.lock().unwrap().iter().find(|s| s.0 == id) {
+        return Ok(spots.clone());
+    }
+    let spots = run(app, move |_, v| {
+        let image = screenvault_core::imaging::decode(&existing_file(v, id)?)?;
+        let words = ocr::open(&v.pipeline.settings().ocr_language)?.words(&image)?;
+        Ok(facts::link_spots(&words, image.width(), image.height()))
+    })
+    .await?;
+    let mut seen = SEEN.lock().unwrap();
+    seen.push((id, spots.clone()));
+    if seen.len() > 30 {
+        seen.remove(0);
+    }
+    Ok(spots)
+}
+
+/// Opens the page a phone can send screenshots to, on the home network, while the window shows its code.
+#[tauri::command]
+pub async fn phone_start(app: AppHandle) -> Result<crate::phone::Session> {
+    run(app, |app, _| crate::phone::start(app)).await
+}
+
+#[tauri::command]
+pub fn phone_stop() {
+    crate::phone::stop();
+}
+
 /// How long a GIF plays, in ms: imported ones have no length in the library.
 #[tauri::command]
 pub async fn gif_length(app: AppHandle, id: i64) -> Result<u64> {

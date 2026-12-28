@@ -128,6 +128,20 @@ impl Canvas {
         }
     }
 
+    /// A straight line from `a` to `b`, both included.
+    pub fn line(&self, a: (i32, i32), b: (i32, i32), thickness: i32, rgb: u32) {
+        // SAFETY: the pen is selected, used, put back and deleted within this call.
+        unsafe {
+            let pen = CreatePen(PS_SOLID, thickness, color(rgb));
+            let old = SelectObject(self.dc, pen.into());
+            let _ = MoveToEx(self.dc, a.0, a.1, None);
+            let _ = LineTo(self.dc, b.0, b.1);
+            let _ = LineTo(self.dc, b.0 + 1, b.1); // LineTo leaves out the last pixel
+            SelectObject(self.dc, old);
+            let _ = DeleteObject(pen.into());
+        }
+    }
+
     /// A border of `thickness` just outside `area`.
     pub fn frame(&self, area: &Rect, thickness: i32, rgb: u32) {
         let o = area.grow(thickness);
@@ -139,6 +153,10 @@ impl Canvas {
 
     /// Draws `text` in the language of the interface, as all text drawn here is ScreenVault's own.
     pub fn text(&self, text: &str, area: &Rect, font: &Font, rgb: u32, format: DRAW_TEXT_FORMAT) {
+        // Windows reads from the pointer even when told there is nothing: an empty slice has no memory behind it.
+        if text.is_empty() {
+            return;
+        }
         let mut chars: Vec<u16> = tr(text).encode_utf16().collect();
         // SAFETY: the font outlives the call and is deselected before returning.
         unsafe {
@@ -150,6 +168,9 @@ impl Canvas {
     }
 
     pub fn text_width(&self, text: &str, font: &Font) -> i32 {
+        if text.is_empty() {
+            return 0;
+        }
         let mut chars: Vec<u16> = tr(text).encode_utf16().collect();
         let mut r = RECT::default();
         // SAFETY: as in `text`; DT_CALCRECT only measures.

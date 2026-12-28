@@ -94,6 +94,12 @@ pub struct Overlay {
     pub marked: Vec<Rect>,
     /// Asking whether the marked parts become one picture or several.
     pub choosing: bool,
+    /// Measuring distances instead of selecting (key M).
+    pub measuring: bool,
+    /// Shift is down: the ruler stays horizontal or vertical.
+    pub straight: bool,
+    /// From where to where it measures.
+    ruler: Option<((i32, i32), (i32, i32))>,
     drawn: Layout,
 }
 
@@ -124,6 +130,9 @@ impl Overlay {
             moving: false,
             marked: Vec::new(),
             choosing: false,
+            measuring: false,
+            straight: false,
+            ruler: None,
             drawn: Layout::default(),
         })
     }
@@ -180,6 +189,14 @@ impl Overlay {
 
     pub fn point_at(&mut self, p: (i32, i32)) {
         let p = (p.0.clamp(0, self.shot.width - 1), p.1.clamp(0, self.shot.height - 1));
+        if let (true, Some(start)) = (self.measuring, self.start) {
+            let end = match self.straight {
+                true if (p.0 - start.0).abs() >= (p.1 - start.1).abs() => (p.0, start.1),
+                true => (start.0, p.1),
+                false => p,
+            };
+            self.ruler = Some((start, end));
+        }
         if let Some(s) = &mut self.start {
             if self.moving && self.dragging {
                 s.0 += p.0 - self.pointer.0;
@@ -202,6 +219,7 @@ impl Overlay {
         if self.over_bar {
             let chosen = self.buttons(&self.drawn.bar).into_iter().find(|b| b.1.contains(self.pointer));
             if let Some((mode, _)) = chosen {
+                self.measure(false);
                 self.mode = mode;
                 if mode != Mode::Image {
                     self.marked.clear(); // only screenshots are taken in several parts
@@ -211,7 +229,26 @@ impl Overlay {
         }
         self.start = Some(self.pointer);
         self.dragging = false;
+        if self.measuring {
+            self.ruler = Some((self.pointer, self.pointer));
+        }
         false
+    }
+
+    /// Switches between measuring and selecting.
+    pub fn measure(&mut self, on: bool) {
+        self.measuring = on;
+        self.ruler = None;
+        self.start = None;
+        self.dragging = false;
+    }
+
+    /// What the ruler shows: "240 px", and its width and height when it is not straight.
+    pub fn length(&self) -> Option<String> {
+        let (a, b) = self.ruler?;
+        let (dx, dy) = ((b.0 - a.0).abs(), (b.1 - a.1).abs());
+        let length = ((dx * dx + dy * dy) as f64).sqrt().round() as i64;
+        Some(if dx == 0 || dy == 0 { format!("{length} px") } else { format!("{length} px ({dx} × {dy})") })
     }
 
     /// Ends a drag without capturing. False if there was none.
@@ -249,6 +286,9 @@ impl Overlay {
     }
 
     fn label_text(&self) -> String {
+        if self.measuring {
+            return self.length().unwrap_or_default();
+        }
         let s = self.selection();
         format!("{} × {}", s.width(), s.height())
     }
@@ -256,6 +296,9 @@ impl Overlay {
     fn hints(&self) -> Vec<(&'static str, &'static str)> {
         if !self.marked.is_empty() {
             return vec![("Ctrl", "Mark one more"), ("Enter", "Done"), ("Backspace", "Unmark the last"), ("Esc", "Cancel")];
+        }
+        if self.measuring {
+            return vec![("", "Drag to measure"), ("Shift", "Straight"), ("C", "Copy the length"), ("M", "Back to capturing"), ("Esc", "Cancel")];
         }
         let what = match self.mode {
             Mode::Image => "Drag an area or click a window. Hold Ctrl for several",
@@ -266,7 +309,7 @@ impl Overlay {
             Mode::Video | Mode::Gif => "Select what to record",
         };
         let bar = if self.bar_low { "Bar to top" } else { "Bar to bottom" };
-        vec![("", what), ("F", "Full screen"), ("R", "Last area"), ("C", "Copy color"), ("B", bar), ("Esc", "Cancel")]
+        vec![("", what), ("F", "Full screen"), ("R", "Last area"), ("C", "Copy color"), ("M", "Measure"), ("B", bar), ("Esc", "Cancel")]
     }
 
     fn button_width(&self, (_, name, key): &(Mode, &str, &str)) -> i32 {
@@ -313,10 +356,18 @@ impl Overlay {
         }
         // Once parts are marked, only they and a part being dragged are lit: lighting the whole window
         // under the pointer would hide which parts are marked. A click still takes that window.
-        let selection = if self.marked.is_empty() || self.dragging { self.selection() } else { Rect::default() };
+        let selection = if self.measuring {
+            Rect::default()
+        } else if self.marked.is_empty() || self.dragging {
+            self.selection()
+        } else {
+            Rect::default()
+        };
+        // The ruler's length goes where a selection's size would, beside the line.
+        let ruled = self.ruler.filter(|r| r.0 != r.1).map(|(a, b)| Rect::between(a, b).grow(self.px(4.0)));
         let label_size = (self.back.text_width(&self.label_text(), &self.fonts.bold) + self.px(18.0), self.px(26.0));
         let side = self.px(8.0) * (2 * REACH + 1);
-        let bar = if self.dragging {
+        let bar = if self.dragging && !self.measuring {
             Rect::default()
         } else {
             let buttons = MODES.iter().map(|m| self.button_width(m)).sum::<i32>() + self.px(12.0);
@@ -327,7 +378,11 @@ impl Overlay {
         };
         Layout {
             selection,
-            label: if selection.is_empty() { Rect::default() } else { label_for(&selection, label_size, self.px(7.0), &screen) },
+            label: match ruled {
+                Some(r) if self.measuring => label_for(&r, label_size, self.px(7.0), &screen),
+                _ if selection.is_empty() => Rect::default(),
+                _ => label_for(&selection, label_size, self.px(7.0), &screen),
+            },
             magnifier: if self.over_bar {
                 Rect::default()
             } else {
@@ -347,8 +402,8 @@ impl Overlay {
         let (old, new) = (self.drawn, self.layout());
         let border = self.px(2.0).max(1);
         let mut dirty = new.magnifier.union(&old.magnifier);
-        // The question stands alone and changes little: drawn whole.
-        if everything || self.choosing || old.choice != new.choice {
+        // The question stands alone and changes little: drawn whole. So is a ruler: it can go anywhere.
+        if everything || self.choosing || old.choice != new.choice || self.measuring {
             dirty = self.bounds();
         } else if old != new || self.dragging {
             for (a, b) in [(old.selection, new.selection), (old.label, new.label), (old.bar, new.bar)] {
@@ -366,7 +421,17 @@ impl Overlay {
         self.bar_lit = self.over_bar;
         let dirty = dirty.intersect(&self.bounds());
 
-        self.dark.copy_to(self.back.dc, &dirty);
+        // Measuring needs the screen as it is, not dimmed.
+        if self.measuring { &self.shot } else { &self.dark }.copy_to(self.back.dc, &dirty);
+        if let (true, Some((a, b))) = (self.measuring, self.ruler) {
+            let thick = self.px(2.0).max(1);
+            self.back.line(a, b, thick + 2, 0x000000); // readable on light and dark alike
+            self.back.line(a, b, thick, self.accent);
+            for end in [a, b] {
+                let dot = self.px(7.0);
+                self.back.disc(&Rect::new(end.0 - dot / 2, end.1 - dot / 2, dot, dot), self.accent);
+            }
+        }
         for (i, part) in self.marked.iter().enumerate() {
             self.shot.copy_to(self.back.dc, &part.intersect(&dirty));
             self.back.frame(part, border, self.accent);
@@ -532,6 +597,33 @@ mod tests {
             vec![window(Rect::new(50, 50, 100, 80), "front"), window(Rect::new(20, 20, 300, 200), "behind")];
         let monitors = vec![Monitor { area: Rect::new(0, 0, 400, 300), scale: 1.0 }];
         Overlay::new(shot, windows, monitors, 0x7c8cff, Mode::Image).unwrap()
+    }
+
+    #[test]
+    fn the_ruler_measures_without_selecting() {
+        let mut o = overlay();
+        o.measure(true);
+        o.draw(true); // nothing measured yet
+        o.point_at((10, 120));
+        o.draw(false);
+        o.press();
+        o.point_at((250, 120));
+        assert_eq!(o.length().as_deref(), Some("240 px"));
+        assert!(o.layout().selection.is_empty(), "nothing is selected while measuring");
+        assert!(!o.layout().label.is_empty(), "the length is shown");
+        o.point_at((130, 280));
+        assert_eq!(o.length().as_deref(), Some("200 px (120 × 160)"));
+        o.straight = true;
+        o.point_at((250, 160));
+        assert_eq!(o.length().as_deref(), Some("240 px"), "Shift keeps it horizontal");
+        o.point_at((30, 290));
+        assert_eq!(o.length().as_deref(), Some("170 px"), "or vertical");
+        assert!(o.release_drag());
+        assert_eq!(o.length().as_deref(), Some("170 px"), "it stays after letting go");
+        o.draw(true);
+        o.measure(false);
+        assert_eq!(o.length(), None);
+        assert!(!o.layout().selection.is_empty(), "selecting again");
     }
 
     #[test]
