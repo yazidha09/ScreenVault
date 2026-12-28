@@ -32,6 +32,11 @@ interface Props {
   onFavorite: () => void;
   /** Absent for what cannot be drawn on. */
   onDraw?: () => void;
+  /** Absent for what has no table to copy. */
+  onTable?: () => void;
+  onVault: () => void;
+  /** Absent for what cannot be trimmed. */
+  onTrim?: () => void;
   onLabelsChanged: () => void;
 }
 
@@ -50,7 +55,7 @@ export async function copySmaller(id: number) {
   else toast("Smaller copy copied", { detail: `${bytes(r.bytes)} instead of ${bytes(r.before)}, ${r.width} × ${r.height}. Paste it into a chat or an e-mail.` });
 }
 
-export function Preview({ item, labels, onClose, onStep, onZoom, onDelete, onRename, onFavorite, onDraw, onLabelsChanged }: Props) {
+export function Preview({ item, labels, onClose, onStep, onZoom, onDelete, onRename, onFavorite, onDraw, onTable, onVault, onTrim, onLabelsChanged }: Props) {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [failed, setFailed] = useState(false);
   const id = item.id;
@@ -106,6 +111,22 @@ export function Preview({ item, labels, onClose, onStep, onZoom, onDelete, onRen
                   Copy smaller
                 </button>
               )}
+              {onTable && (
+                <button disabled={!d?.fileExists} onClick={() => (close(), onTable())}>
+                  <Icon name="table" size={16} />
+                  Copy as table
+                </button>
+              )}
+              {onTrim && (
+                <button disabled={!d?.fileExists} onClick={() => (close(), onTrim())}>
+                  <Icon name="scissors" size={16} />
+                  Trim…
+                </button>
+              )}
+              <button disabled={!d?.fileExists} onClick={() => (close(), onVault())}>
+                <Icon name="lock" size={16} />
+                Move to the vault
+              </button>
               <button disabled={!d?.fileExists} onClick={() => (close(), void attempt(api.openFile(id)))}>
                 <Icon name="open" size={16} />
                 Open in default app

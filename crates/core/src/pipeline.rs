@@ -440,16 +440,49 @@ impl Pipeline {
             window_title: title,
             duration: None,
         };
-        self.0.register(shot, |tx, id| {
-            for (link, label) in [("screenshot_tags", "tag_id"), ("screenshot_collections", "collection_id")] {
-                let sql = format!(
-                    "INSERT OR IGNORE INTO {link} (screenshot_id, {label}) SELECT ?1, {label} FROM {link} WHERE screenshot_id = ?2"
-                );
-                tx.execute(&sql, [id, original])?;
-            }
-            Ok(())
-        })
+        self.0.register(shot, |tx, id| same_labels(tx, id, original))
     }
+
+    /// Adds the part of a recording that was kept (see `video::trim`), next to the original, with its
+    /// collections and tags, and removes the file it was written to. The original stays as it is.
+    pub fn add_trimmed(&self, file: &Path, duration: i64, original: i64) -> Result<i64> {
+        let (filename, captured_at, title, format) = self.0.db.read(|c| {
+            Ok(c.query_row(
+                "SELECT filename, captured_at, window_title, file_format FROM screenshots WHERE id = ?1",
+                [original],
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, String>(3)?)),
+            )?)
+        })?;
+        let stem = Path::new(&filename).file_stem().unwrap_or_default().to_string_lossy().into_owned();
+        let stem = stem.split(" (trimmed)").next().unwrap_or(&stem);
+        let dir = storage::month_dir(&self.0.settings().storage_dir, captured_at);
+        let stored = self.0.store(&dir, &format!("{stem} (trimmed).{format}"), &mut File::open(file)?)?;
+        let shot = NewScreenshot {
+            filename: file_name(&stored.path),
+            file_path: stored.path,
+            captured_at: captured_at + 1,
+            file_size: stored.size,
+            file_format: format,
+            sha256: stored.sha256,
+            managed: true,
+            source_path: None,
+            source_mtime: None,
+            window_title: title,
+            duration: Some(duration),
+        };
+        let id = self.0.register(shot, |tx, id| same_labels(tx, id, original))?;
+        let _ = std::fs::remove_file(file); // a copy is in the library now
+        Ok(id)
+    }
+}
+
+/// Gives `id` the collections and tags of `original`.
+fn same_labels(tx: &rusqlite::Transaction, id: i64, original: i64) -> Result<()> {
+    for (link, label) in [("screenshot_tags", "tag_id"), ("screenshot_collections", "collection_id")] {
+        let sql = format!("INSERT OR IGNORE INTO {link} (screenshot_id, {label}) SELECT ?1, {label} FROM {link} WHERE screenshot_id = ?2");
+        tx.execute(&sql, [id, original])?;
+    }
+    Ok(())
 }
 
 struct Stored {

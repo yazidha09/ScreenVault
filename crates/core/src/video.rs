@@ -5,7 +5,7 @@
 pub const SOUND_RATE: u32 = 48_000;
 pub const SOUND_CHANNELS: u32 = 2;
 
-pub use platform::{first_picture, VideoWriter};
+pub use platform::{first_picture, trim, VideoWriter};
 
 #[cfg(windows)]
 mod platform {
@@ -295,9 +295,184 @@ mod platform {
     }
 
 
+    /// Writes the part of a recording from `from` to `to` ms into a new file, sound included. Pictures
+    /// and sound are encoded anew, so the cut is exactly where it was asked for.
+    pub fn trim(src: &Path, dst: &Path, from: u64, to: u64, quality: VideoQuality) -> Result<()> {
+        if to < from + 100 {
+            return invalid("What is kept must be at least a tenth of a second long.");
+        }
+        if !src.is_file() {
+            return Err(Error::Missing(src.to_owned()));
+        }
+        start()?;
+        let written = trim_into(src, dst, from as i64 * MS, to as i64 * MS, quality);
+        if written.is_err() {
+            let _ = std::fs::remove_file(dst);
+        }
+        written
+    }
+
+    fn trim_into(src: &Path, dst: &Path, from: i64, to: i64, quality: VideoQuality) -> Result<()> {
+        const VIDEO: u32 = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
+        const SOUND: u32 = MF_SOURCE_READER_FIRST_AUDIO_STREAM.0 as u32;
+        // SAFETY: COM calls on objects created here; locked memory is only read while locked.
+        unsafe {
+            let mut options = None;
+            MFCreateAttributes(&mut options, 1).map_err(failed)?;
+            let options = options.ok_or_else(windows::core::Error::empty).map_err(failed)?;
+            options.SetUINT32(&MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, 1).map_err(failed)?;
+            let reader = MFCreateSourceReaderFromURL(&HSTRING::from(src), &options).map_err(failed)?;
+            let rate = reader.GetNativeMediaType(VIDEO, 0).and_then(|t| t.GetUINT64(&MF_MT_FRAME_RATE)).unwrap_or(pair(30, 1));
+            let fps = ((rate >> 32) as u32).checked_div(rate as u32).unwrap_or(30).clamp(1, 60);
+            reader.SetCurrentMediaType(VIDEO, None, &media_type(&MFMediaType_Video, &MFVideoFormat_RGB32).map_err(failed)?).map_err(failed)?;
+            // The sound as recorded: 48 kHz stereo, decoded. Without it, a video without sound.
+            let pcm = media_type(&MFMediaType_Audio, &MFAudioFormat_PCM).and_then(|t| {
+                t.SetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND, SOUND_RATE)?;
+                t.SetUINT32(&MF_MT_AUDIO_NUM_CHANNELS, SOUND_CHANNELS)?;
+                t.SetUINT32(&MF_MT_AUDIO_BITS_PER_SAMPLE, 16)?;
+                t.SetUINT32(&MF_MT_AUDIO_BLOCK_ALIGNMENT, SOUND_CHANNELS * 2)?;
+                t.SetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND, SOUND_RATE * SOUND_CHANNELS * 2)?;
+                Ok(t)
+            });
+            let with_sound = reader.GetNativeMediaType(SOUND, 0).is_ok()
+                && pcm.and_then(|t| reader.SetCurrentMediaType(SOUND, None, &t)).is_ok();
+            if !with_sound {
+                let _ = reader.SetStreamSelection(SOUND, false);
+            }
+            let shape = picture_shape(&reader.GetCurrentMediaType(VIDEO).map_err(failed)?).map_err(failed)?;
+            // The encoder takes even sizes only.
+            let (w, h) = (shape.shown.0 & !1, shape.shown.1 & !1);
+            let mut out = VideoWriter::create(dst, w as u32, h as u32, fps, quality, with_sound)?;
+            let mut before: Option<Vec<u32>> = None;
+            let mut pictures = 0;
+            let (mut video_done, mut sound_done) = (false, !with_sound);
+            while !(video_done && sound_done) {
+                let (mut index, mut flags, mut time, mut sample) = (0u32, 0u32, 0i64, None);
+                let stream = if video_done { SOUND } else if sound_done { VIDEO } else { MF_SOURCE_READER_ANY_STREAM.0 as u32 };
+                reader.ReadSample(stream, 0, Some(&mut index), Some(&mut flags), Some(&mut time), Some(&mut sample)).map_err(failed)?;
+                let is_video = reader
+                    .GetCurrentMediaType(index)
+                    .and_then(|t| t.GetGUID(&MF_MT_MAJOR_TYPE))
+                    .is_ok_and(|g| g == MFMediaType_Video);
+                let ended = flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0;
+                if let Some(sample) = sample.filter(|_| !(if is_video { video_done } else { sound_done })) {
+                    if time >= to {
+                        if is_video { video_done = true } else { sound_done = true }
+                    } else if is_video {
+                        let pixels = shape.pixels(&sample, w, h).map_err(failed)?;
+                        if time < from {
+                            before = Some(pixels); // what is on the screen when the kept part starts
+                        } else {
+                            if let Some(first) = before.take().filter(|_| time > from) {
+                                out.add(&first, 0)?;
+                                pictures += 1;
+                            }
+                            out.add(&pixels, ((time - from) / MS) as u64)?;
+                            pictures += 1;
+                        }
+                    } else {
+                        let samples = sound_of(&sample).map_err(failed)?;
+                        let per_frame = SOUND_CHANNELS as usize;
+                        let length = (samples.len() / per_frame) as i64 * 10_000_000 / SOUND_RATE as i64;
+                        if time + length > from {
+                            // Only the frames of sound within the kept part.
+                            let skip = ((from - time).max(0) * SOUND_RATE as i64 / 10_000_000) as usize * per_frame;
+                            let keep = (((to - time) * SOUND_RATE as i64 / 10_000_000).max(0) as usize * per_frame).min(samples.len());
+                            if skip < keep {
+                                let at = ((time.max(from) - from) * SOUND_RATE as i64 / 10_000_000) as u64;
+                                out.add_sound(&samples[skip..keep], at)?;
+                            }
+                        }
+                    }
+                }
+                if ended {
+                    // `index` is the stream that ended, whichever was asked for.
+                    if is_video { video_done = true } else { sound_done = true }
+                }
+            }
+            if let Some(first) = before.take().filter(|_| pictures == 0) {
+                out.add(&first, 0)?; // the kept part has no picture of its own: the one before stays
+            }
+            out.finish(((to - from) / MS) as u64)
+        }
+    }
+
+    /// Size and layout of the pictures a reader gives.
+    struct Shape {
+        coded: (usize, usize),
+        shown: (usize, usize),
+        stride: i32,
+    }
+
+    unsafe fn picture_shape(t: &IMFMediaType) -> windows::core::Result<Shape> {
+        let size = t.GetUINT64(&MF_MT_FRAME_SIZE)?;
+        let (w, h) = ((size >> 32) as usize, size as u32 as usize);
+        let stride = t.GetUINT32(&MF_MT_DEFAULT_STRIDE).map_or(w as i32 * 4, |s| s as i32);
+        let mut shown = (w, h);
+        let mut aperture = MFVideoArea::default();
+        let bytes = std::slice::from_raw_parts_mut((&raw mut aperture).cast::<u8>(), size_of::<MFVideoArea>());
+        if t.GetBlob(&MF_MT_MINIMUM_DISPLAY_APERTURE, bytes, None).is_ok() {
+            shown = ((aperture.Area.cx as usize).clamp(1, w), (aperture.Area.cy as usize).clamp(1, h));
+        }
+        Ok(Shape { coded: (w, h), shown, stride })
+    }
+
+    impl Shape {
+        /// The top left `w` by `h` pixels of a picture, as `0x00RRGGBB`.
+        unsafe fn pixels(&self, sample: &IMFSample, w: usize, h: usize) -> windows::core::Result<Vec<u32>> {
+            let buffer = sample.ConvertToContiguousBuffer()?;
+            let (mut data, mut length) = (std::ptr::null_mut(), 0);
+            buffer.Lock(&mut data, None, Some(&mut length))?;
+            let bytes = std::slice::from_raw_parts(data, length as usize);
+            let pitch = self.stride.unsigned_abs() as usize;
+            let mut out = Vec::with_capacity(w * h);
+            for y in 0..h {
+                let row = if self.stride < 0 { self.coded.1 - 1 - y } else { y };
+                let line = bytes.get(row * pitch..row * pitch + w * 4).unwrap_or_default();
+                out.extend(line.as_chunks::<4>().0.iter().map(|p| u32::from_le_bytes(*p) & 0x00ff_ffff));
+                out.resize((y + 1) * w, 0);
+            }
+            buffer.Unlock()?;
+            Ok(out)
+        }
+    }
+
+    unsafe fn sound_of(sample: &IMFSample) -> windows::core::Result<Vec<i16>> {
+        let buffer = sample.ConvertToContiguousBuffer()?;
+        let (mut data, mut length) = (std::ptr::null_mut(), 0);
+        buffer.Lock(&mut data, None, Some(&mut length))?;
+        let bytes = std::slice::from_raw_parts(data, length as usize);
+        let samples = bytes.as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes(*b)).collect();
+        buffer.Unlock()?;
+        Ok(samples)
+    }
+
     #[cfg(test)]
     mod tests {
         use super::*;
+
+        #[test]
+        fn trimmed_recordings_keep_the_middle_exactly() {
+            let dir = tempfile::tempdir().unwrap();
+            let (w, h) = (320usize, 180usize);
+            let src = dir.path().join("long.mp4");
+            let mut video = VideoWriter::create(&src, w as u32, h as u32, 30, VideoQuality::Normal, true).unwrap();
+            // Red for a second, green for a second, blue for a second, with sound throughout.
+            for n in 0..90u64 {
+                let color = [0xd02020, 0x20a040, 0x2040d0][n as usize / 30];
+                video.add(&vec![color; w * h], n * 1000 / 30).unwrap();
+                let tone: Vec<i16> = (0..3_200).map(|i| ((i as f32 / 20.0).sin() * 500.0) as i16).collect();
+                video.add_sound(&tone, n * 1_600).unwrap();
+            }
+            video.finish(3_000).unwrap();
+            let dst = dir.path().join("middle.mp4");
+            trim(&src, &dst, 1_100, 1_900, VideoQuality::Normal).unwrap();
+            let first = first_picture(&dst).unwrap().to_rgb8();
+            assert_eq!(first.dimensions(), (w as u32, h as u32));
+            let p = first.get_pixel(w as u32 / 2, h as u32 / 2).0;
+            assert!(p[1] > 120 && p[0] < 80 && p[2] < 110, "starts green: {p:?}");
+            assert!(trim(&src, &dir.path().join("x.mp4"), 500, 520, VideoQuality::Normal).is_err(), "too short");
+        }
 
         /// Four colours in a picture whose height is not a multiple of 16.
         fn picture(w: usize, h: usize, shift: usize) -> Vec<u32> {
@@ -355,6 +530,9 @@ mod platform {
         }
     }
     pub fn first_picture(_: &Path) -> Result<image::DynamicImage> {
+        invalid("Videos need Windows.")
+    }
+    pub fn trim(_: &Path, _: &Path, _: u64, _: u64, _: VideoQuality) -> Result<()> {
         invalid("Videos need Windows.")
     }
 }

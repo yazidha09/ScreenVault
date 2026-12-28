@@ -25,7 +25,7 @@ export function Overlays() {
   );
 }
 
-function Dialog({ title, body, confirm = "OK", cancel = "Cancel", danger, input, checkbox, info, list, close }: OpenDialog) {
+function Dialog({ title, body, confirm = "OK", cancel = "Cancel", danger, input, password, checkbox, info, list, close }: OpenDialog) {
   const ref = useRef<HTMLDialogElement>(null);
   const [text, setText] = useState(input ?? "");
   const [checked, setChecked] = useState(checkbox?.checked ?? false);
@@ -61,7 +61,14 @@ function Dialog({ title, body, confirm = "OK", cancel = "Cancel", danger, input,
           </ul>
         )}
         {input !== undefined && (
-          <input value={text} maxLength={150} onChange={(e) => setText(e.target.value)} aria-label={title} autoFocus />
+          <input
+            type={password ? "password" : "text"}
+            value={text}
+            maxLength={150}
+            onChange={(e) => setText(e.target.value)}
+            aria-label={title}
+            autoFocus
+          />
         )}
         {checkbox && (
           <label className="check">

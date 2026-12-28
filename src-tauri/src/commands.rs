@@ -3,13 +3,13 @@
 
 use crate::snip::{Mode, Pin, Shot};
 use crate::{apply_shortcuts, apply_theme, apply_watched_folders, editor, global_shortcuts, paste, quick, window};
-use crate::{capture as cap, update, Vault};
+use crate::{capture as cap, locked, update, Vault};
 use screenvault_core::organize::{self, Kind, Label};
 use screenvault_core::pipeline::{Origin, Progress};
 use screenvault_core::search::{Cursor, Page, Query};
 use screenvault_core::settings::{cloud_provider, AfterCapture, Settings};
 use screenvault_core::saved::{self, SavedSearch};
-use screenvault_core::{backup as bk, duplicates as dup, facts, library, ocr, pdf, rules as rl, Error, Result as CoreResult};
+use screenvault_core::{backup as bk, cleanup, duplicates as dup, facts, library, ocr, pdf, rules as rl, vault, Error, Result as CoreResult};
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering::Relaxed;
@@ -249,6 +249,7 @@ pub fn capture(app: AppHandle, mode: String) {
     let mode = match mode.as_str() {
         "edit" => Mode::Edit,
         "text" => Mode::Text,
+        "table" => Mode::Table,
         "scroll" => Mode::Scroll,
         "video" => Mode::Video,
         "gif" => Mode::Gif,
@@ -744,13 +745,26 @@ fn reporter(app: &AppHandle, name: &'static str) -> impl Fn(usize, usize) {
 
 #[tauri::command]
 pub async fn backup(app: AppHandle, parent: PathBuf) -> Result<bk::Report> {
-    run(app, move |app, v| bk::create(&v.db, &parent, &reporter(app, "Backing up"))).await
+    run(app, move |app, v| {
+        let mut report = bk::create(&v.db, &parent, &reporter(app, "Backing up"))?;
+        // Locked screenshots go along, still locked.
+        report.done += vault::back_up(&locked::folder(app)?, &report.folder)?;
+        Ok(report)
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn restore(app: AppHandle, folder: PathBuf) -> Result<bk::Report> {
     run(app, move |app, v| {
-        let report = bk::restore(&v.db, &v.pipeline.settings().storage_dir, &folder, &reporter(app, "Restoring"));
+        let mut report = bk::restore(&v.db, &v.pipeline.settings().storage_dir, &folder, &reporter(app, "Restoring"));
+        if let Ok(r) = &mut report {
+            let (back, left) = vault::restore(&v.db, &locked::folder(app)?, &folder)?;
+            r.done += back;
+            if left > 0 {
+                r.failed.push((format!("{left} locked screenshots"), "They belong to a vault with another password.".into()));
+            }
+        }
         v.pipeline.wake();
         let _ = app.emit("items-added", ());
         report
@@ -778,6 +792,147 @@ pub async fn relocate(app: AppHandle) -> Result<bk::Report> {
         let report = bk::relocate(&v.db, &v.pipeline.settings().storage_dir, &reporter(app, "Moving"));
         v.pipeline.wake();
         report
+    })
+    .await
+}
+
+// ---------------------------------------------------------------- the vault
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultStatus {
+    exists: bool,
+    open: bool,
+    count: i64,
+}
+
+fn vault_status_of(v: &Vault) -> CoreResult<VaultStatus> {
+    Ok(VaultStatus { exists: vault::exists(&v.db)?, open: v.locked.is_open(), count: vault::count(&v.db)? })
+}
+
+#[tauri::command]
+pub async fn vault_status(app: AppHandle) -> Result<VaultStatus> {
+    run(app, |_, v| vault_status_of(v)).await
+}
+
+#[tauri::command]
+pub async fn vault_create(app: AppHandle, password: String) -> Result<VaultStatus> {
+    run(app, move |_, v| {
+        v.locked.set(vault::create(&v.db, &password)?);
+        vault_status_of(v)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn vault_unlock(app: AppHandle, password: String) -> Result<VaultStatus> {
+    run(app, move |_, v| {
+        v.locked.set(vault::unlock(&v.db, &password)?);
+        vault_status_of(v)
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn vault_lock(app: AppHandle) {
+    locked::lock(&app);
+}
+
+#[tauri::command]
+pub async fn vault_list(app: AppHandle) -> Result<Vec<vault::Entry>> {
+    run(app, |_, v| v.locked.with(|key| vault::list(&v.db, key))).await
+}
+
+/// Moves screenshots into the vault, which must be open.
+#[tauri::command]
+pub async fn vault_add(app: AppHandle, ids: Vec<i64>) -> Result<vault::Moved> {
+    run(app, move |app, v| {
+        let dir = locked::folder(app)?;
+        let cache = v.pipeline.settings().cache_dir;
+        let moved = v.locked.with(|key| vault::lock(&v.db, key, &dir, &cache, &ids))?;
+        v.locked.remember_originals(moved.originals.clone());
+        Ok(moved)
+    })
+    .await
+}
+
+/// Deletes, after the user said so, the readable originals that the last move into the vault left behind.
+/// Only those: any other path is ignored.
+#[tauri::command]
+pub async fn vault_wipe_originals(app: AppHandle, paths: Vec<PathBuf>) -> Result<Vec<(String, String)>> {
+    run(app, move |_, v| Ok(vault::wipe_originals(&v.locked.take_originals(&paths)))).await
+}
+
+#[tauri::command]
+pub async fn vault_take_out(app: AppHandle, ids: Vec<String>) -> Result<vault::Moved> {
+    run(app, move |app, v| {
+        let dir = locked::folder(app)?;
+        let storage = v.pipeline.settings().storage_dir;
+        let moved = v.locked.with(|key| vault::take_out(&v.db, key, &dir, &storage, &ids))?;
+        if moved.done > 0 {
+            v.pipeline.wake();
+            let _ = app.emit("items-added", ());
+        }
+        Ok(moved)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn vault_delete(app: AppHandle, ids: Vec<String>) -> Result<usize> {
+    run(app, move |app, v| {
+        let dir = locked::folder(app)?;
+        v.locked.with(|_| vault::delete(&v.db, &dir, &ids))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn vault_change_password(app: AppHandle, old: String, new: String) -> Result<()> {
+    run(app, move |_, v| vault::change_password(&v.db, &old, &new)).await
+}
+
+// ---------------------------------------------------------------- tables, cleanup, trimming
+
+/// Copies the table in a picture, as rows and columns. For a PDF, the table on its first page.
+#[tauri::command]
+pub async fn copy_table(app: AppHandle, id: i64) -> Result<cap::Copied> {
+    run(app, move |app, v| {
+        let image = screenvault_core::imaging::decode(&existing_file(v, id)?)?;
+        cap::copy_table_of(app, &image)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn cleanup_suggestions(app: AppHandle) -> Result<Vec<cleanup::Group>> {
+    run(app, |_, v| cleanup::suggest(&v.db, screenvault_core::now_ms())).await
+}
+
+/// How long a GIF plays, in ms: imported ones have no length in the library.
+#[tauri::command]
+pub async fn gif_length(app: AppHandle, id: i64) -> Result<u64> {
+    run(app, move |_, v| screenvault_core::animation::length(&existing_file(v, id)?)).await
+}
+
+/// Saves the part of a recording from `from` to `to` ms as a new one next to it. The original stays.
+#[tauri::command]
+pub async fn trim(app: AppHandle, id: i64, from: u64, to: u64) -> Result<i64> {
+    run(app, move |_, v| {
+        let path = existing_file(v, id)?;
+        let (_, format) = library::locate(&v.db, id)?;
+        let settings = v.pipeline.settings();
+        std::fs::create_dir_all(&settings.cache_dir)?;
+        let out = settings.cache_dir.join(format!("trimming-{id}.{format}"));
+        let _ = std::fs::remove_file(&out);
+        match format.as_str() {
+            "mp4" => screenvault_core::video::trim(&path, &out, from, to, settings.video_quality)?,
+            "gif" => screenvault_core::animation::trim(&path, &out, from, to)?,
+            _ => return Err(Error::Invalid("Only videos and GIFs can be trimmed.".into())),
+        }
+        let added = v.pipeline.add_trimmed(&out, (to - from) as i64, id);
+        let _ = std::fs::remove_file(&out);
+        added
     })
     .await
 }

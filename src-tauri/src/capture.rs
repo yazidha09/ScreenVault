@@ -150,7 +150,7 @@ pub fn finish_session(app: &AppHandle) -> bool {
 fn pick(app: &AppHandle, mode: Mode, window: Option<&WebviewWindow>) -> Result<Picked> {
     let vault = app.state::<Vault>();
     let settings = vault.pipeline.settings();
-    let windows_could = matches!(mode, Mode::Image | Mode::Edit | Mode::Text);
+    let windows_could = matches!(mode, Mode::Image | Mode::Edit | Mode::Text | Mode::Table);
     let own = settings.capture_tool == CaptureTool::ScreenVault || !windows_could;
     if let (true, Some(snipper)) = (own, &vault.snipper) {
         if let Some(w) = window {
@@ -191,6 +191,11 @@ fn finish(app: &AppHandle, picked: Picked, from_window: bool, busy: Option<Busy>
             Ok(())
         }
         Picked::Image { shot, mode: Mode::Text, .. } => copy_text_in(app, &shot, true).map(drop),
+        Picked::Image { shot, mode: Mode::Table, .. } => {
+            let copied = copy_table_of(app, &imaging::from_rgba(shot.rgba, shot.width, shot.height)?)?;
+            card(app, "Table copied", &copied.describe(), None, None);
+            Ok(())
+        }
         Picked::Parts { parts, together } => save_parts(app, parts, together, from_window),
         Picked::Image { shot, mode, from } => {
             let from = captured_from(app, from);
@@ -440,6 +445,31 @@ fn copy_text_in(app: &AppHandle, shot: &Shot, report: bool) -> Result<bool> {
         card(app, "Text copied", &text.chars().take(160).collect::<String>(), None, None);
     }
     Ok(true)
+}
+
+#[derive(serde::Serialize)]
+pub struct Copied {
+    rows: usize,
+    columns: usize,
+}
+
+impl Copied {
+    fn describe(&self) -> String {
+        let plural = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
+        format!("{}, {}. Paste it into Excel or Google Sheets.", plural(self.rows, "row", "rows"), plural(self.columns, "column", "columns"))
+    }
+}
+
+/// Copies the table in a picture: as HTML, which spreadsheets paste as cells, and as tab-separated text.
+pub fn copy_table_of(app: &AppHandle, image: &imaging::Picture) -> Result<Copied> {
+    let language = app.state::<Vault>().pipeline.settings().ocr_language;
+    let rows = screenvault_core::table::from_words(&ocr::open(&language)?.words(image)?);
+    if rows.is_empty() {
+        return Err(Error::Invalid("There was no readable text in it.".into()));
+    }
+    let (html, text) = (screenvault_core::table::to_html(&rows), screenvault_core::table::to_tsv(&rows));
+    copy(|c| c.set_html(html, Some(text)))?;
+    Ok(Copied { columns: rows.iter().map(Vec::len).max().unwrap_or(0), rows: rows.len() })
 }
 
 fn copy(f: impl FnOnce(&mut arboard::Clipboard) -> std::result::Result<(), arboard::Error>) -> Result<()> {

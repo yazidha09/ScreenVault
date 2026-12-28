@@ -3,7 +3,7 @@
 **Your screenshots stay on your computer.** ScreenVault has no account, no server, no tracking and no ads. I, the maker,
 cannot see your pictures, what you search for, or that you use ScreenVault at all.
 
-*Applies to ScreenVault 0.8.7. Last changed on 28 December 2026.*
+*Applies to ScreenVault 0.8.8. Last changed on 28 December 2026.*
 
 ## What is kept, and where
 
@@ -25,7 +25,14 @@ are.
 The portable ScreenVault keeps all of this, the model and the window files included, in the `Data` folder next to it
 instead, and nothing in your user folder or in `AppData`.
 
-These files are **not encrypted**. Anyone who can use your Windows account can open them, like your other documents.
+These files are **not encrypted**, except what you put in the vault.
+
+**The vault.** Screenshots you move there are encrypted with AES-256-GCM, using what Windows itself provides, with a key
+that only your password opens (PBKDF2-SHA256, 600,000 rounds). Their names, text, tags and pictures are all encrypted,
+in the `Vault` folder next to the library. ScreenVault's own readable copy is overwritten and removed once the
+encrypted one has been checked; originals in your own folders are only deleted if you say so. While the vault is open,
+its key is in memory only, and it is forgotten after 5 minutes without use or when the window closes. Nobody, including
+me, can open the vault without your password, and there is no way to recover it. Anyone who can use your Windows account can open them, like your other documents.
 
 If you move the folder into OneDrive, Dropbox or a similar service, that service uploads it. ScreenVault warns you before
 you choose such a folder.

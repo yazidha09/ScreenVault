@@ -29,6 +29,7 @@ export const CAPTURES: [CaptureMode, IconName, string][] = [
   ["screen", "image", "Whole screen, at once"],
   ["edit", "edit", "Draw or blur"],
   ["text", "text", "Copy text"],
+  ["table", "table", "Copy table"],
   ["scroll", "scroll", "Scrolling page"],
   ["video", "video", "Record video"],
   ["gif", "image", "Record GIF"],

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.8.8
+
+- The vault: a locked place for ID cards, bank details, passwords and private chats. Screenshots moved there are
+  encrypted with a password of your own (AES-256, with what Windows provides) and leave search, the gallery and the
+  paste picker until you take them out. It locks itself after 5 minutes and when the window closes. Select
+  screenshots, then "Vault…", or "Move to the vault" in the preview. Backups take it along, still locked. Forget the
+  password and nobody can open it.
+- Copy a table: rows and columns out of a picture, pasted into Excel or Google Sheets as real cells. "Copy as table"
+  in the preview, or "Copy table" on the capture bar (key X) for a part of the screen.
+- Clean up: suggestions of screenshots you may no longer need: copies of the same file, old login and verification
+  codes, files that are gone, large recordings, and old screenshots you never organized. Nothing goes until you
+  select it and confirm; favorites and organized screenshots are never suggested.
+- Trim videos and GIFs: choose where they start and end. The part you keep is saved as a new copy, exactly cut; the
+  original stays.
+
 ## 0.8.7
 
 - Portable ScreenVault: a zip to unpack anywhere, a USB drive too, with nothing to install. Everything stays in its

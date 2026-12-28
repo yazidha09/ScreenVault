@@ -15,6 +15,8 @@ export interface DialogRequest {
   danger?: boolean;
   /** Shows a text field with this initial value. */
   input?: string;
+  /** The text field hides what is typed. */
+  password?: boolean;
   checkbox?: { label: string; hint?: string; checked: boolean };
   /** A message with only a Close button. */
   info?: boolean;

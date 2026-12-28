@@ -649,3 +649,26 @@ button.big { height: 42px; padding: 0 18px; font-size: 15px; border-radius: 10px
 .privacy b { display: block; font-weight: 600; }
 .privacy span { color: var(--muted); }
 .privacy b { color: var(--text); }
+
+/* ---------------------------------------------------------------- vault, clean up, trim */
+.page > header h1 .count { margin-left: 6px; font-size: 13px; font-weight: 600; color: var(--muted); vertical-align: middle; }
+.vault header input[type="search"] { width: min(320px, 40vw); }
+.vault .empty.locked { margin-top: 10vh; max-width: 520px; }
+.vault form.password { width: min(320px, 100%); display: grid; gap: 8px; margin-top: 6px; }
+.vault form.password input { width: 100%; height: 40px; font-size: 14px; }
+.vault form.password .bad, .vault .warn .bad { color: var(--danger); text-align: left; }
+.vault .empty .warn { margin-top: 8px; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+.vault .empty .warn b { color: var(--text); }
+.cleanup-group { margin-top: 18px; }
+.cleanup-group > header { display: flex; align-items: flex-start; gap: 16px; justify-content: space-between; }
+.cleanup-group > header h2 { font-size: 15px; letter-spacing: -0.01em; margin-bottom: 2px; }
+.cleanup-group > header .hint b { margin-right: 8px; color: var(--text); font-weight: 600; }
+.cleanup-group > .hint { margin-top: 8px; }
+dialog.trim { width: min(640px, calc(100vw - 40px)); padding: 22px; }
+dialog.trim[open] { display: grid; gap: 12px; }
+dialog.trim .stage { cursor: default; display: flex; justify-content: center; min-height: 160px; }
+dialog.trim .stage video, dialog.trim .stage img { display: block; max-width: 100%; max-height: 42vh; background: #000; }
+dialog.trim .range { display: grid; gap: 4px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+dialog.trim .range input { width: 100%; accent-color: var(--accent); }
+dialog.trim footer { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; }
+dialog.trim footer .grow { flex: 1; }

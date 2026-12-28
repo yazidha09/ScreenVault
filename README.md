@@ -31,8 +31,11 @@ Fast, free and private, for Windows. No account, nothing is uploaded.
 | **Hides private info in one click** | Finds e-mail addresses, phone numbers, card and bank numbers and passwords in a screenshot and blurs them. |
 | **Makes screenshots pretty** | A colored background, rounded corners and a shadow, ready to post. |
 | **Makes PDFs** | Select screenshots and turn them into one PDF, a picture per page. |
+| **Locks private screenshots away** | The vault keeps ID cards, bank details and private chats encrypted with your own password, out of search and the gallery. |
+| **Copies tables** | Rows and columns out of a picture, pasted into Excel or Google Sheets as real cells. |
+| **Helps you clean up** | Suggests old codes, copies, missing files and forgotten screenshots. Nothing goes without your OK. |
 | **Searches inside PDFs** | Scanned ones too: every page is read like a screenshot, and a search shows the page it found. Optional. |
-| **Records the screen** | As a video with sound, or as a GIF. |
+| **Records the screen** | As a video with sound, or as a GIF, and trims it afterwards. |
 | **Captures long pages** | Scrolls by itself and makes one long picture. |
 | **Copies text out of pictures** | In English, French, Arabic, Russian, Chinese and more. And opens links, e-mail addresses and QR codes it finds in them. |
 | **Speaks French** | The whole app, if you like, and search that does not mind accents. |
@@ -86,7 +89,7 @@ ScreenVault.exe. Nothing is installed: everything stays in its Data folder. Its 
 > **Why does Windows warn me?** Windows shows this for every new program whose maker has not paid for a signing
 > certificate. It does not mean that something bad was found. Only continue if you downloaded the file from
 > **github.com/yazidha09/ScreenVault**. To be completely sure, compare its fingerprint with the one on the download
-> page. In PowerShell: `Get-FileHash "$HOME\Downloads\ScreenVault_0.8.7_x64-setup.exe"`
+> page. In PowerShell: `Get-FileHash "$HOME\Downloads\ScreenVault_0.8.8_x64-setup.exe"`
 
 This is an early version. It works well on the computers it has been tested on, but you may find problems others have
 not. Please [tell me about them](https://github.com/yazidha09/ScreenVault/issues/new?template=bug_report.yml).

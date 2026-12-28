@@ -52,6 +52,8 @@ pub enum Mode {
     Edit,
     /// Only copy the text in it; the image is not kept.
     Text,
+    /// Only copy the table in it, as rows and columns.
+    Table,
     /// Scroll through it and join everything into one long picture.
     Scroll,
     Video,
@@ -620,10 +622,11 @@ impl State {
                 o.bar_low = !o.bar_low;
                 self.refresh(true);
             }
-            VK_P | VK_E | VK_T | VK_S | VK_V | VK_G => {
+            VK_P | VK_E | VK_T | VK_X | VK_S | VK_V | VK_G => {
                 o.mode = match key {
                     VK_E => Mode::Edit,
                     VK_T => Mode::Text,
+                    VK_X => Mode::Table,
                     VK_S => Mode::Scroll,
                     VK_V => Mode::Video,
                     VK_G => Mode::Gif,

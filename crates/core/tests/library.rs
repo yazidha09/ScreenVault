@@ -809,3 +809,150 @@ fn pdfs_are_read_page_by_page() {
     let detail = library::detail(&app.db, app.id("scan.pdf")).unwrap();
     assert!(detail.item.width > detail.item.height / 2, "the first page stands for it: {}x{}", detail.item.width, detail.item.height);
 }
+
+#[cfg(windows)]
+#[test]
+fn the_vault_hides_screenshots_until_they_are_taken_out() {
+    use screenvault_core::vault;
+    let app = App::new(|_| {});
+    let original = app.image("desktop/passport.png", 7);
+    app.import(original.clone());
+    let id = app.id("passport.png");
+    library::set_text(&app.db, id, "PASSPORT number X1234567").unwrap();
+    let tag = organize::create(&app.db, Kind::Tag, "papers").unwrap();
+    organize::assign(&app.db, Kind::Tag, tag, &[id], true).unwrap();
+    let (copy, _) = library::locate(&app.db, id).unwrap();
+    let bytes = std::fs::read(&copy).unwrap();
+    let dir = app.path("Vault");
+
+    assert!(vault::unlock(&app.db, "whatever").is_err(), "no vault yet");
+    assert!(vault::create(&app.db, "short").is_err(), "too short");
+    let key = vault::create(&app.db, "correct horse").unwrap();
+    assert!(vault::create(&app.db, "another one").is_err(), "only one");
+    assert!(vault::unlock(&app.db, "wrong horse").is_err());
+
+    let moved = vault::lock(&app.db, &key, &dir, &app.pipeline.settings().cache_dir, &[id]).unwrap();
+    assert_eq!((moved.done, moved.failed.len()), (1, 0), "{:?}", moved.failed);
+    assert_eq!(moved.originals, std::slice::from_ref(&original), "the user's own file is theirs to delete");
+    assert!(!copy.exists(), "ScreenVault's readable copy is wiped");
+    assert!(original.exists(), "nothing of the user's is removed without asking");
+    assert!(app.find("passport").is_empty() && app.find("X1234567").is_empty(), "out of search");
+    assert_eq!(app.names(Query::default()).len(), 0);
+    for file in std::fs::read_dir(&dir).unwrap() {
+        let data = std::fs::read(file.unwrap().path()).unwrap();
+        assert!(!data.windows(4).any(|w| w == b"\x89PNG" || w == b"JFIF"), "no readable picture in the vault");
+    }
+
+    let key = vault::unlock(&app.db, "correct horse").unwrap();
+    let entries = vault::list(&app.db, &key).unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].info.filename, "passport.png");
+    assert_eq!(entries[0].info.text.as_deref(), Some("PASSPORT number X1234567"));
+    assert_eq!(entries[0].info.tags, ["papers"]);
+    assert_eq!(vault::read(&key, &dir, &entries[0].id, false).unwrap(), bytes);
+    assert!(!vault::read(&key, &dir, &entries[0].id, true).unwrap().is_empty(), "a thumbnail");
+    assert!(vault::read(&key, &dir, "../../library", false).is_err(), "only its own files");
+
+    vault::change_password(&app.db, "correct horse", "battery staple").unwrap();
+    assert!(vault::unlock(&app.db, "correct horse").is_err());
+    let key = vault::unlock(&app.db, "battery staple").unwrap();
+    assert_eq!(vault::list(&app.db, &key).unwrap().len(), 1, "the same key underneath");
+
+    let back = vault::take_out(&app.db, &key, &dir, &app.pipeline.settings().storage_dir, &[entries[0].id.clone()]).unwrap();
+    assert_eq!((back.done, back.failed.len()), (1, 0), "{:?}", back.failed);
+    app.pipeline.wake();
+    app.settle();
+    assert_eq!(app.find("X1234567"), ["passport.png"], "searchable again, with its text");
+    let id = app.id("passport.png");
+    assert_eq!(std::fs::read(library::locate(&app.db, id).unwrap().0).unwrap(), bytes, "exactly the same picture");
+    let detail = library::detail(&app.db, id).unwrap();
+    assert_eq!(detail.tag_ids, [tag], "with its tag");
+    assert_eq!(vault::count(&app.db).unwrap(), 0);
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "no encrypted copy left behind");
+
+    let again = vault::lock(&app.db, &key, &dir, &app.pipeline.settings().cache_dir, &[id]).unwrap();
+    let entry = vault::list(&app.db, &key).unwrap().remove(0);
+    assert_eq!(again.done, 1);
+    assert_eq!(vault::delete(&app.db, &dir, &[entry.id]).unwrap(), 1);
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+}
+
+#[cfg(windows)]
+#[test]
+fn tables_are_read_from_pictures() {
+    if screenvault_core::ocr::languages().iter().all(|l| !l.tag.starts_with("en")) {
+        eprintln!("skipped: English recognition is not installed");
+        return;
+    }
+    let engine = screenvault_core::ocr::open("en-US").unwrap();
+    let read = |name: &str| {
+        let img = screenvault_core::imaging::decode(&fixtures().join(name)).unwrap();
+        screenvault_core::table::from_words(&engine.words(&img).unwrap())
+    };
+    let invoice = read("invoice.png");
+    assert!(invoice.iter().any(|r| r.len() >= 2 && r[0] == "Wireless keyboard" && r.last().unwrap().contains("49.90")), "{invoice:?}");
+    let schedule = read("schedule.png");
+    // Lines of text with ordinary spaces: no columns to make, so they stay lines.
+    assert!(schedule.iter().any(|r| r.len() == 1 && r[0].contains("Linear Algebra")), "{schedule:?}");
+}
+
+#[test]
+fn cleanup_suggests_and_spares_what_was_kept() {
+    use screenvault_core::cleanup::{self, Reason};
+    let app = App::new(|_| {});
+    for (name, seed) in [("a/code.png", 1), ("a/twice.png", 2), ("b/twice.png", 2), ("a/gone.png", 3), ("a/old.png", 4), ("a/fav.png", 5)] {
+        app.import(app.image(name, seed));
+    }
+    let names = app.names(Query { sort: Sort::Name, ..Default::default() });
+    assert_eq!(names.len(), 6, "{names:?}");
+    let ids: Vec<i64> = app.search.page(&app.db, &Query { sort: Sort::Name, ..Default::default() }, None, 10).unwrap().items.iter().map(|i| i.id).collect();
+    let by_name = |n: &str| app.id(n);
+    let (code, gone, old, fav) = (by_name("code.png"), by_name("gone.png"), by_name("old.png"), by_name("fav.png"));
+    // As read from the picture: text the user corrected is spared.
+    app.db.write(|tx| Ok(tx.execute("UPDATE screenshots SET ocr_text = 'Your verification code is 482 913' WHERE id = ?1", [code]).map(drop)?)).unwrap();
+    library::set_favorite(&app.db, &[fav], true).unwrap();
+    let year_ago = screenvault_core::now_ms() - 400 * 86_400_000;
+    app.db
+        .write(|tx| {
+            tx.execute("UPDATE screenshots SET captured_at = ?1 WHERE id IN (?2, ?3, ?4)", rusqlite::params![year_ago, code, old, fav])?;
+            Ok(())
+        })
+        .unwrap();
+    std::fs::remove_file(library::locate(&app.db, gone).unwrap().0).unwrap();
+
+    let groups = cleanup::suggest(&app.db, screenvault_core::now_ms()).unwrap();
+    let of = |r: Reason| groups.iter().find(|g| g.reason == r).map(|g| g.ids.clone()).unwrap_or_default();
+    assert_eq!(of(Reason::Codes), [code]);
+    assert_eq!(of(Reason::Missing), [gone]);
+    assert_eq!(of(Reason::Old), [old], "the favorite is spared");
+    assert_eq!(of(Reason::Copies).len(), 1, "one of the two copies");
+    assert!(!groups.iter().any(|g| g.ids.contains(&fav)));
+    assert_eq!(ids.len(), 6, "nothing was removed by suggesting");
+}
+
+#[cfg(windows)]
+#[test]
+fn backups_keep_the_vault_locked() {
+    use screenvault_core::vault;
+    let app = App::new(|_| {});
+    app.import(app.image("id-card.png", 9));
+    let (dir, cache) = (app.path("Vault"), app.pipeline.settings().cache_dir);
+    let key = vault::create(&app.db, "open sesame").unwrap();
+    vault::lock(&app.db, &key, &dir, &cache, &[app.id("id-card.png")]).unwrap();
+    let parent = tempfile::tempdir().unwrap();
+    let report = backup::create(&app.db, parent.path(), &|_, _| {}).unwrap();
+    assert_eq!(vault::back_up(&dir, &report.folder).unwrap(), 1);
+
+    let other = App::new(|_| {});
+    let other_dir = other.path("Vault");
+    assert_eq!(vault::restore(&other.db, &other_dir, &report.folder).unwrap(), (1, 0));
+    assert_eq!(vault::restore(&other.db, &other_dir, &report.folder).unwrap(), (0, 0), "not twice");
+    let key = vault::unlock(&other.db, "open sesame").unwrap();
+    let entries = vault::list(&other.db, &key).unwrap();
+    assert_eq!(entries[0].info.filename, "id-card.png");
+    assert!(!vault::read(&key, &other_dir, &entries[0].id, false).unwrap().is_empty());
+
+    let third = App::new(|_| {});
+    vault::create(&third.db, "different").unwrap();
+    assert_eq!(vault::restore(&third.db, &third.path("Vault"), &report.folder).unwrap(), (0, 1), "another vault's");
+}

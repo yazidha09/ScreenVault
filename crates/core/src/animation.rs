@@ -384,6 +384,46 @@ fn unreadable(e: gif::DecodingError) -> Error {
 }
 
 /// Calls `f` with what a viewer sees after each picture, and when it appears in ms.
+/// How long a GIF plays, in ms.
+pub fn length(path: &Path) -> Result<u64> {
+    Ok(Info::read(path)?.length)
+}
+
+/// Writes the part of a GIF from `from` to `to` ms into a new file.
+pub fn trim(src: &Path, dst: &Path, from: u64, to: u64) -> Result<()> {
+    if to < from + 100 {
+        return Err(Error::Invalid("What is kept must be at least a tenth of a second long.".into()));
+    }
+    let info = Info::read(src)?;
+    let written = (|| {
+        let mut out = GifWriter::create(dst, info.width as u16, info.height as u16)?;
+        // What is on the screen when the kept part starts.
+        let mut before: Option<Vec<u32>> = None;
+        let mut started = false;
+        each_picture(src, |pixels, time| {
+            if time <= from {
+                before = Some(pixels.to_vec());
+            } else if time < to {
+                if !started {
+                    out.add(before.as_deref().unwrap_or(pixels), 0)?;
+                    started = true;
+                }
+                out.add(pixels, time - from)?;
+            }
+            Ok(())
+        })?;
+        if !started {
+            let Some(p) = before else { return Err(Error::Invalid("The GIF contains no picture.".into())) };
+            out.add(&p, 0)?;
+        }
+        out.finish(to.min(info.length.max(from + 100)) - from)
+    })();
+    if written.is_err() {
+        let _ = std::fs::remove_file(dst);
+    }
+    written
+}
+
 fn each_picture(path: &Path, mut f: impl FnMut(&[u32], u64) -> Result<()>) -> Result<()> {
     let mut options = gif::DecodeOptions::new();
     options.set_color_output(gif::ColorOutput::RGBA);
@@ -643,6 +683,31 @@ fn reduce(
 mod tests {
     use super::*;
     use image::AnimationDecoder;
+
+    #[test]
+    fn trimmed_gifs_keep_the_middle() {
+        let dir = tempfile::tempdir().unwrap();
+        let (src, dst) = (dir.path().join("a.gif"), dir.path().join("b.gif"));
+        let (w, h) = (40usize, 30usize);
+        let mut gif = GifWriter::create(&src, w as u16, h as u16).unwrap();
+        for n in 0..30u64 {
+            let color = [0xd02020, 0x20a040, 0x2040d0][n as usize / 10];
+            gif.add(&vec![color; w * h], n * 100).unwrap();
+        }
+        gif.finish(3_000).unwrap();
+        trim(&src, &dst, 1_050, 1_950).unwrap();
+        let frames: Vec<_> = image::codecs::gif::GifDecoder::new(BufReader::new(File::open(&dst).unwrap()))
+            .unwrap()
+            .into_frames()
+            .collect_frames()
+            .unwrap();
+        let length: u32 = frames.iter().map(|f| f.delay().numer_denom_ms().0 / f.delay().numer_denom_ms().1.max(1)).sum();
+        assert!((850..=950).contains(&length), "about 0.9 s long: {length} ms");
+        for f in [&frames[0], frames.last().unwrap()] {
+            let p = f.buffer().get_pixel(w as u32 / 2, h as u32 / 2).0;
+            assert!(p[1] > 120 && p[0] < 80, "green from start to end: {p:?}");
+        }
+    }
 
     #[test]
     fn recordings_play_back_as_they_were() {

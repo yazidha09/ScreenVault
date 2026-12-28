@@ -213,13 +213,45 @@ export interface Smaller {
   width: number;
   height: number;
 }
+export interface VaultStatus {
+  exists: boolean;
+  open: boolean;
+  count: number;
+}
+/** A screenshot in the vault, as it was before it was locked. */
+export interface VaultEntry {
+  id: string;
+  addedAt: number;
+  filename: string;
+  capturedAt: number;
+  width: number;
+  height: number;
+  fileSize: number;
+  fileFormat: string;
+  duration: number | null;
+  text: string | null;
+  tags: string[];
+  collections: string[];
+}
+export interface Moved {
+  done: number;
+  failed: [string, string][];
+  /** Readable copies elsewhere, for the user to decide about. */
+  originals: string[];
+}
+export type CleanupReason = "copies" | "codes" | "missing" | "large" | "old";
+export interface CleanupGroup {
+  reason: CleanupReason;
+  ids: number[];
+  bytes: number;
+}
 export interface UpdateFound {
   version: string;
   current: string;
   /** Plain text from the release. */
   notes: string;
 }
-export type CaptureMode = "image" | "screen" | "edit" | "text" | "scroll" | "video" | "gif";
+export type CaptureMode = "image" | "screen" | "edit" | "text" | "table" | "scroll" | "video" | "gif";
 export interface DraftInfo {
   number: number;
   width: number;
@@ -339,6 +371,21 @@ export const api = {
   pastePick: (id: number, paste: boolean) => invoke<void>("paste_pick", { id, paste }),
   hidePaste: () => invoke<void>("hide_paste"),
   copySmaller: (id: number) => invoke<Smaller>("copy_smaller", { id }),
+  copyTable: (id: number) => invoke<{ rows: number; columns: number }>("copy_table", { id }),
+  cleanup: () => invoke<CleanupGroup[]>("cleanup_suggestions"),
+  /** A copy of the part from `from` to `to` ms; resolves with its id. */
+  trim: (id: number, from: number, to: number) => invoke<number>("trim", { id, from, to }),
+  gifLength: (id: number) => invoke<number>("gif_length", { id }),
+  vaultStatus: () => invoke<VaultStatus>("vault_status"),
+  vaultCreate: (password: string) => invoke<VaultStatus>("vault_create", { password }),
+  vaultUnlock: (password: string) => invoke<VaultStatus>("vault_unlock", { password }),
+  vaultLock: () => invoke<void>("vault_lock"),
+  vaultList: () => invoke<VaultEntry[]>("vault_list"),
+  vaultAdd: (ids: number[]) => invoke<Moved>("vault_add", { ids }),
+  vaultWipeOriginals: (paths: string[]) => invoke<[string, string][]>("vault_wipe_originals", { paths }),
+  vaultTakeOut: (ids: string[]) => invoke<Moved>("vault_take_out", { ids }),
+  vaultDelete: (ids: string[]) => invoke<number>("vault_delete", { ids }),
+  vaultChangePassword: (old: string, next: string) => invoke<void>("vault_change_password", { old, new: next }),
   reveal: (id: number) => invoke<void>("reveal", { id }),
   openFile: (id: number) => invoke<void>("open_file", { id }),
 
@@ -379,4 +426,6 @@ export const thumbUrl = (id: number) => `${media}/thumb/${id}`;
 export const fullUrl = (id: number) => `${media}/full/${id}`;
 /** A page of a PDF, from 1. */
 export const pageUrl = (id: number, page: number) => `${media}/page/${id}/${page}`;
+/** A picture in the vault, or its thumbnail. Only while it is open. */
+export const vaultUrl = (id: string, thumb = false) => `${media}/${thumb ? "vault-thumb" : "vault"}/${id}`;
 export const draftUrl = (n: number) => `${media}/draft/${n}`;

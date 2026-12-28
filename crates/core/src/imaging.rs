@@ -115,6 +115,17 @@ pub fn pixel_digest(rgba: &[u8], width: u32, height: u32) -> [u8; 32] {
 
 /// Writes a JPEG thumbnail atomically, so a crash never leaves a half-written one behind.
 pub fn write_thumbnail(img: &DynamicImage, dest: &Path) -> Result<()> {
+    let bytes = thumbnail_jpeg(img)?;
+    let dir = dest.parent().expect("thumbnail paths always have a folder");
+    std::fs::create_dir_all(dir)?;
+    let tmp = dest.with_extension(format!("{:?}.part", std::thread::current().id()));
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(&tmp, dest)?;
+    Ok(())
+}
+
+/// The thumbnail as JPEG bytes, without writing it anywhere.
+pub fn thumbnail_jpeg(img: &DynamicImage) -> Result<Vec<u8>> {
     let (w, h) = (img.width(), img.height());
     let cropped;
     let img = if h > w * MAX_THUMB_RATIO {
@@ -131,12 +142,7 @@ pub fn write_thumbnail(img: &DynamicImage, dest: &Path) -> Result<()> {
     let rgb = flatten(&small);
     let mut bytes = Vec::with_capacity(48 * 1024);
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 82).encode_image(&rgb)?;
-    let dir = dest.parent().expect("thumbnail paths always have a folder");
-    std::fs::create_dir_all(dir)?;
-    let tmp = dest.with_extension(format!("{:?}.part", std::thread::current().id()));
-    std::fs::write(&tmp, bytes)?;
-    std::fs::rename(&tmp, dest)?;
-    Ok(())
+    Ok(bytes)
 }
 
 /// Composites transparency onto a neutral dark background (JPEG has no alpha).

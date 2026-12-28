@@ -9,6 +9,7 @@ mod print_screen;
 mod update;
 mod program;
 mod languages;
+mod locked;
 mod paste;
 mod portable;
 mod quick;
@@ -69,6 +70,8 @@ pub struct Vault {
     pub downloading: AtomicBool,
     pub windows: window::Windows,
     pub updates: update::Updates,
+    /// The vault, while it is unlocked.
+    pub locked: locked::Open,
 }
 
 impl Vault {
@@ -84,7 +87,7 @@ impl Vault {
 /// Visible and outside AppData on purpose: these are the user's pictures, so neither an uninstaller
 /// nor a cleanup tool should consider them disposable. Not in Pictures, which is often cloud-synced.
 /// The portable copy keeps them next to itself.
-fn data_dir(app: &AppHandle) -> tauri::Result<PathBuf> {
+pub(crate) fn data_dir(app: &AppHandle) -> tauri::Result<PathBuf> {
     match (std::env::var_os("SCREENVAULT_DATA"), portable::data()) {
         (Some(dir), _) => Ok(dir.into()),
         (None, Some(dir)) => Ok(dir.to_owned()),
@@ -156,7 +159,9 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         downloading: AtomicBool::new(false),
         windows: window::Windows::default(),
         updates: update::Updates::default(),
+        locked: locked::Open::default(),
     });
+    locked::watch(app);
     if !apply_shortcuts(app, &settings).is_empty() {
         retry_shortcuts(app);
     }
@@ -436,6 +441,9 @@ fn main() {
                 WindowEvent::Focused(false) if is_quick => quick::focus_lost(app),
                 WindowEvent::Focused(false) if is_paste => paste::focus_lost(app),
                 WindowEvent::CloseRequested { api, .. } => {
+                    if window.label() == "main" {
+                        locked::lock(app); // what is locked away is not left open behind a closed window
+                    }
                     let in_tray = app.try_state::<Vault>().is_some_and(|v| v.pipeline.settings().keep_in_tray);
                     if window.label() == editor::LABEL {
                         api.prevent_close();
@@ -516,6 +524,20 @@ fn main() {
             commands::pin_item,
             commands::copy_smaller,
             commands::pdf_pages,
+            commands::vault_status,
+            commands::vault_create,
+            commands::vault_unlock,
+            commands::vault_lock,
+            commands::vault_list,
+            commands::vault_add,
+            commands::vault_wipe_originals,
+            commands::vault_take_out,
+            commands::vault_delete,
+            commands::vault_change_password,
+            commands::copy_table,
+            commands::cleanup_suggestions,
+            commands::trim,
+            commands::gif_length,
             commands::reveal,
             commands::open_file,
             commands::get_settings,

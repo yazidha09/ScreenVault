@@ -2,6 +2,8 @@
 
 pub mod animation;
 pub mod backup;
+pub mod cleanup;
+pub mod crypto;
 pub mod db;
 pub mod document;
 pub mod duplicates;
@@ -25,8 +27,10 @@ pub mod search;
 pub mod settings;
 pub mod stitch;
 pub mod storage;
+pub mod table;
 pub mod video;
 pub mod vision;
+pub mod vault;
 pub mod watch;
 
 pub use error::{Error, Result};

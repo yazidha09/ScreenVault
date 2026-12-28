@@ -4,7 +4,7 @@ import { ask, attempt } from "../overlays";
 import { Icon, type IconName } from "./Icon";
 import { Popover } from "./Popover";
 
-export type Page = "all" | "recent" | "favorites" | "duplicates" | "settings";
+export type Page = "all" | "recent" | "favorites" | "duplicates" | "cleanup" | "vault" | "settings";
 export type View = { page: Page } | { page: "collection" | "tag"; id: number };
 
 interface Props {
@@ -75,6 +75,8 @@ export function Sidebar({ view, savedId, labels, progress, onView, onSaved, onLa
       {item("recent", "clock", "Recently added")}
       {item("favorites", "star", "Favorites")}
       {item("duplicates", "layers", "Duplicates")}
+      {item("cleanup", "broom", "Clean up")}
+      {item("vault", "lock", "Vault")}
       <div className="scroll">
         {labels.saved.length > 0 && (
           <section>

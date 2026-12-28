@@ -46,10 +46,11 @@ impl Fonts {
 }
 
 /// The modes as they appear in the bar: what it is called and its key.
-const MODES: [(Mode, &str, &str); 6] = [
+const MODES: [(Mode, &str, &str); 7] = [
     (Mode::Image, "Screenshot", "P"),
     (Mode::Edit, "Draw or blur", "E"),
     (Mode::Text, "Copy text", "T"),
+    (Mode::Table, "Copy table", "X"),
     (Mode::Scroll, "Scrolling page", "S"),
     (Mode::Video, "Record video", "V"),
     (Mode::Gif, "Record GIF", "G"),
@@ -260,6 +261,7 @@ impl Overlay {
             Mode::Image => "Drag an area or click a window. Hold Ctrl for several",
             Mode::Edit => "Select an area, then draw on it",
             Mode::Text => "Select text to copy",
+            Mode::Table => "Select a table to copy",
             Mode::Scroll => "Select the part that scrolls",
             Mode::Video | Mode::Gif => "Select what to record",
         };

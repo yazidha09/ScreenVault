@@ -20,6 +20,9 @@ import {
   type Sort,
 } from "./api";
 import { Duplicates } from "./components/Duplicates";
+import { Cleanup } from "./components/Cleanup";
+import { Trim } from "./components/Trim";
+import { Vault } from "./components/Vault";
 import { Empty, NoMatches } from "./components/Empty";
 import { Gallery } from "./components/Gallery";
 import { Icon, type IconName } from "./components/Icon";
@@ -44,6 +47,8 @@ const TITLES = {
   recent: "Recently added",
   favorites: "Favorites",
   duplicates: "Duplicates",
+  cleanup: "Clean up",
+  vault: "Vault",
   settings: "Settings",
 };
 
@@ -75,6 +80,12 @@ const ACTION_ICONS: Partial<Record<ActionId, IconName>> = {
   goRecent: "clock",
   goFavorites: "star",
   goDuplicates: "layers",
+  goCleanup: "broom",
+  goVault: "lock",
+  captureTable: "table",
+  copyTable: "table",
+  toVault: "lock",
+  trim: "scissors",
   favorite: "star",
   copyImage: "copy",
   copyText: "text",
@@ -87,6 +98,8 @@ const ACTION_ICONS: Partial<Record<ActionId, IconName>> = {
   saveSearch: "bookmark",
   theme: "palette",
 };
+
+const canTrim = (i: Item) => i.fileFormat === "mp4" || i.fileFormat === "gif";
 
 /** Whether an action succeeded; failures have been shown to the user. */
 const succeeds = async (action: Promise<unknown>) => (await attempt(action.then(() => true))) === true;
@@ -124,9 +137,11 @@ export function App() {
   const [overlay, setOverlay] = useState<"palette" | "help" | null>(null);
   /** Screenshots to put into a PDF, in the order shown. */
   const [pdf, setPdf] = useState<number[] | null>(null);
+  /** A recording being trimmed. */
+  const [trimming, setTrimming] = useState<Item | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
-  const browsing = view.page !== "duplicates" && view.page !== "settings";
+  const browsing = !["duplicates", "cleanup", "vault", "settings"].includes(view.page);
 
   useEffect(() => {
     const next = text.trim();
@@ -370,6 +385,59 @@ export function App() {
     else if (await succeeds(api.copyText(found.join("\n\n")))) toast("Text copied");
   };
 
+  /** Copies the table in a picture, ready to paste into a spreadsheet. */
+  const copyTable = async (id: number) => {
+    const r = await attempt(api.copyTable(id));
+    if (r) toast("Table copied", { detail: `${plural(r.rows, "row")}, ${plural(r.columns, "column")}. Paste it into Excel or Google Sheets.` });
+  };
+
+  /** Moves screenshots into the vault, opening it first if need be. */
+  const moveToVault = async (ids: number[]) => {
+    let status = await attempt(api.vaultStatus());
+    if (!status) return;
+    if (!status.exists) {
+      const answer = await ask({
+        title: "Make your vault first",
+        body: "The vault keeps screenshots encrypted with a password of your own. It takes a moment to set up.",
+        confirm: "Set up the vault",
+      });
+      if (answer) go({ page: "vault" });
+      return;
+    }
+    while (!status.open) {
+      const answer = await ask({ title: "Open the vault", body: "Its password, to lock these screenshots away.", input: "", password: true, confirm: "Open" });
+      if (!answer) return;
+      try {
+        status = await api.vaultUnlock(answer.text);
+      } catch {
+        toast("That is not the password.", { bad: true });
+      }
+    }
+    const moved = await attempt(api.vaultAdd(ids));
+    if (!moved) return;
+    void refresh();
+    setOpenId(null);
+    setSelected(new Set());
+    loadLabels();
+    if (moved.failed.length) await ask({ title: `${plural(moved.failed.length, "screenshot")} stayed in the library`, list: moved.failed, info: true });
+    if (moved.done) toast(`${plural(moved.done, "screenshot")} moved to the vault`);
+    if (moved.originals.length) {
+      const answer = await ask({
+        title: moved.originals.length === 1 ? "Delete the original file too?" : `Delete ${plural(moved.originals.length, "original file")} too?`,
+        body: "The locked copy is safe in the vault. These readable files are still in their folders, so anyone could open them. Deleted, they are overwritten first and do not go to the Recycle Bin.",
+        list: moved.originals.map((p) => [p.split("\\").pop() ?? p, p]),
+        confirm: "Delete them for good",
+        cancel: "Keep them",
+        danger: true,
+      });
+      if (answer) {
+        const failed = await attempt(api.vaultWipeOriginals(moved.originals));
+        if (failed?.length) void ask({ title: "Some could not be deleted", list: failed, info: true });
+        else if (failed) toast("Originals deleted");
+      }
+    }
+  };
+
   const rename = async () => {
     if (!openItem) return;
     const { id, filename } = openItem;
@@ -440,6 +508,7 @@ export function App() {
     settings: () => go({ page: "settings" }),
     capture: () => attempt(api.capture()),
     captureText: () => attempt(api.capture("text")),
+    captureTable: () => attempt(api.capture("table")),
     captureEdit: () => attempt(api.capture("edit")),
     captureScroll: () => attempt(api.capture("scroll")),
     captureScreen: () => attempt(api.capture("screen")),
@@ -458,6 +527,8 @@ export function App() {
     goRecent: () => go({ page: "recent" }),
     goFavorites: () => go({ page: "favorites" }),
     goDuplicates: () => go({ page: "duplicates" }),
+    goCleanup: () => go({ page: "cleanup" }),
+    goVault: () => go({ page: "vault" }),
     random,
     favorite: has ? () => toggleFavorite(targets) : undefined,
     copyImage: has
@@ -467,6 +538,9 @@ export function App() {
       : undefined,
     copyText: has ? copyText : undefined,
     copySmaller: one && !isVideo(one) && !isPdf(one) ? () => copySmaller(one.id) : undefined,
+    copyTable: one && !isVideo(one) && one.fileFormat !== "gif" ? () => copyTable(one.id) : undefined,
+    toVault: has ? () => moveToVault(targets) : undefined,
+    trim: one && canTrim(one) ? () => setTrimming(one) : undefined,
     pinItem: one && (() => pinItem(one.id)),
     openFile: one && (() => attempt(api.openFile(one.id))),
     reveal: one && (() => attempt(api.reveal(one.id))),
@@ -590,6 +664,8 @@ export function App() {
         <Settings hook={hook} tab={tab} onTab={setTab} labels={labels} onLabelsChanged={loadLabels} onTour={startTour} />
       )}
       {view.page === "duplicates" && <Duplicates onZoom={setZoomed} onDelete={deleteItems} />}
+      {view.page === "cleanup" && <Cleanup onZoom={setZoomed} onDelete={deleteItems} />}
+      {view.page === "vault" && <Vault onChanged={() => void refresh()} />}
       {browsing && (
         <main>
           <Toolbar
@@ -680,6 +756,10 @@ export function App() {
                 <Icon name="file" size={16} />
                 PDF…
               </button>
+              <button onClick={() => void moveToVault([...selected])} title="Lock the selected screenshots away, encrypted">
+                <Icon name="lock" size={16} />
+                Vault…
+              </button>
               <button className="danger" onClick={() => deleteItems([...selected])}>
                 <Icon name="trash" size={16} />
                 Delete…
@@ -707,10 +787,23 @@ export function App() {
           onRename={() => void rename()}
           onFavorite={() => void toggleFavorite([one.id])}
           onDraw={isVideo(one) || isPdf(one) ? undefined : () => void attempt(api.edit(one.id))}
+          onTable={isVideo(one) || one.fileFormat === "gif" ? undefined : () => void copyTable(one.id)}
+          onVault={() => void moveToVault([one.id])}
+          onTrim={canTrim(one) ? () => setTrimming(one) : undefined}
           onLabelsChanged={loadLabels}
         />
       )}
       {zoomed && <Lightbox item={zoomed} onClose={closeZoom} onStep={step} />}
+      {trimming && (
+        <Trim
+          item={trimming}
+          onClose={() => setTrimming(null)}
+          onDone={(id) => {
+            setTrimming(null);
+            void showItem(id);
+          }}
+        />
+      )}
       {overlay === "palette" && (
         <Palette
           commands={commands()}

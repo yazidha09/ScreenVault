@@ -1,5 +1,5 @@
 //! Serves images to the interface as `sv://thumb/<id>`, `sv://full/<id>`, `sv://page/<id>/<page>` (of PDFs,
-//! from 1) and `sv://draft/<number>`.
+//! from 1), `sv://draft/<number>`, and, while the vault is open, `sv://vault/<id>` and `sv://vault-thumb/<id>`.
 //! Only library ids are accepted, never paths, so the interface cannot be tricked into reading other
 //! files.
 
@@ -15,9 +15,13 @@ const PIECE: u64 = 4 << 20;
 
 pub fn respond(app: &AppHandle, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     let mut parts = request.uri().path().trim_matches('/').split('/');
-    let target = (parts.next(), parts.next().and_then(|id| id.parse::<i64>().ok()));
+    let (kind, raw) = (parts.next(), parts.next());
+    let target = (kind, raw.and_then(|id| id.parse::<i64>().ok()));
     let page = parts.next().and_then(|n| n.parse::<u32>().ok()).unwrap_or(1);
     let Some(vault) = app.try_state::<Vault>() else { return status(StatusCode::NOT_FOUND) };
+    if let (Some(kind @ ("vault" | "vault-thumb")), Some(id)) = (kind, raw) {
+        return locked(app, &vault, id, kind == "vault-thumb");
+    }
     let result = match target {
         (Some("thumb"), Some(id)) => thumb(&vault, id),
         (Some("page"), Some(id)) => page_of(&vault, id, page),
@@ -44,6 +48,19 @@ fn finish(builder: tauri::http::response::Builder, bytes: Vec<u8>) -> Response<V
         .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
         // Lets the editor read pixels back. Only our own windows can reach this address at all.
         .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+        .body(bytes)
+        .unwrap_or_else(|_| status(StatusCode::INTERNAL_SERVER_ERROR))
+}
+
+/// A picture from the vault, decrypted in memory. Never kept by the web view, not even in its cache.
+fn locked(app: &AppHandle, vault: &Vault, id: &str, thumb: bool) -> Response<Vec<u8>> {
+    let read = crate::locked::folder(app).and_then(|dir| vault.locked.with(|key| screenvault_core::vault::read(key, &dir, id, thumb)));
+    let Ok(bytes) = read else { return status(StatusCode::NOT_FOUND) };
+    let mime = imaging::sniff(&bytes[..bytes.len().min(64)]).map_or("application/octet-stream", imaging::mime);
+    Response::builder()
+        .header(header::CONTENT_TYPE, mime)
+        .header(header::CACHE_CONTROL, "no-store")
+        .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
         .body(bytes)
         .unwrap_or_else(|_| status(StatusCode::INTERNAL_SERVER_ERROR))
 }
