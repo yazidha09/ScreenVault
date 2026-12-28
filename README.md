@@ -89,7 +89,7 @@ ScreenVault.exe. Nothing is installed: everything stays in its Data folder. Its 
 > **Why does Windows warn me?** Windows shows this for every new program whose maker has not paid for a signing
 > certificate. It does not mean that something bad was found. Only continue if you downloaded the file from
 > **github.com/yazidha09/ScreenVault**. To be completely sure, compare its fingerprint with the one on the download
-> page. In PowerShell: `Get-FileHash "$HOME\Downloads\ScreenVault_0.8.8_x64-setup.exe"`
+> page. In PowerShell: `Get-FileHash "$HOME\Downloads\ScreenVault_0.8.9_x64-setup.exe"`
 
 This is an early version. It works well on the computers it has been tested on, but you may find problems others have
 not. Please [tell me about them](https://github.com/yazidha09/ScreenVault/issues/new?template=bug_report.yml).

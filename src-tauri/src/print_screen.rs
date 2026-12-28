@@ -21,7 +21,7 @@ use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcess, OpenProc
 use windows::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, UnregisterHotKey, MOD_NOREPEAT, VK_SNAPSHOT};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DispatchMessageW, GetForegroundWindow, GetMessageW, GetSystemMetrics, GetWindowThreadProcessId,
-    HWND_MESSAGE, MSG, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLIPBOARDUPDATE,
+    HWND_MESSAGE, MSG, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_SHUTTINGDOWN, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLIPBOARDUPDATE,
 };
 
 /// Name of the key as a shortcut.
@@ -72,6 +72,12 @@ impl Entry {
 /// Stops the Windows tool from reacting to the key.
 pub fn take() {
     report(take_from(&WINDOWS, &BEFORE));
+}
+
+/// Windows is shutting down, restarting or signing the user out.
+pub fn session_ending() -> bool {
+    // SAFETY: a plain query.
+    unsafe { GetSystemMetrics(SM_SHUTTINGDOWN) != 0 }
 }
 
 /// Puts the setting back to what it was. Does nothing if it was never taken.

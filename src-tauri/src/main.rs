@@ -556,11 +556,18 @@ fn main() {
         ])
         .build(tauri::generate_context!());
     match app {
-        Ok(app) => app.run(|_, event| match event {
+        Ok(app) => app.run(|app, event| match event {
             // The last window was given up; ScreenVault lives on in the tray.
             RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
-            // Without ScreenVault running, the key would do nothing useful.
-            RunEvent::Exit => print_screen::give_back(),
+            // Without ScreenVault running, the key would do nothing useful. Unless Windows is shutting down and
+            // starts ScreenVault again at sign-in: given back, the key would open the Windows tool until then.
+            RunEvent::Exit => {
+                use tauri_plugin_autostart::ManagerExt;
+                let comes_back = print_screen::session_ending() && app.autolaunch().is_enabled().unwrap_or(false);
+                if !comes_back {
+                    print_screen::give_back();
+                }
+            }
             _ => {}
         }),
         Err(e) => fatal(&format!("ScreenVault could not start.\n\n{e}")),

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.9
+
+- Print Screen works right after restarting the computer. ScreenVault used to give the key back to the Windows tool
+  whenever it ended, also when Windows shut down, so until it had started again at sign-in, the key opened the
+  Windows tool. When it starts with Windows, it now keeps the key over a restart. Quitting it still gives it back.
+
 ## 0.8.8
 
 - The vault: a locked place for ID cards, bank details, passwords and private chats. Screenshots moved there are
