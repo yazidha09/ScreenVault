@@ -6,12 +6,15 @@ export function Popover({
   className = "",
   label,
   align = "end",
+  up = false,
   children,
 }: {
   button: ReactNode;
   className?: string;
   label: string;
   align?: "start" | "end";
+  /** Opens above the button, for buttons near the bottom of the window. */
+  up?: boolean;
   children: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -48,7 +51,7 @@ export function Popover({
       >
         {button}
       </button>
-      {open && <div className={`panel ${align}`}>{children(() => setOpen(false))}</div>}
+      {open && <div className={`panel ${align}${up ? " up" : ""}`}>{children(() => setOpen(false))}</div>}
     </div>
   );
 }

@@ -198,6 +198,7 @@ export interface Settings {
   scrollShortcut: string;
   recordShortcut: string;
   screenShortcut: string;
+  inkShortcut: string;
   recordFps: number;
   videoQuality: "small" | "normal" | "high";
   /** Largest size of a GIF in MB. */
@@ -273,7 +274,7 @@ export interface UpdateFound {
   /** Plain text from the release. */
   notes: string;
 }
-export type CaptureMode = "image" | "screen" | "edit" | "text" | "table" | "scroll" | "video" | "gif";
+export type CaptureMode = "image" | "screen" | "ink" | "edit" | "text" | "table" | "scroll" | "video" | "gif";
 export interface DraftInfo {
   number: number;
   width: number;

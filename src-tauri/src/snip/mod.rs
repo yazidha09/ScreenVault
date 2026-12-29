@@ -7,6 +7,7 @@
 mod gdi;
 mod geometry;
 mod hud;
+mod ink;
 mod overlay;
 mod pin;
 pub mod screen;
@@ -120,6 +121,8 @@ enum Work {
     TakeScreen,
     /// The screen under the pointer, at once, with nothing shown.
     Grab(Sender<Option<(Shot, Option<Source>)>>),
+    /// Drawing on the live screen (ink.rs).
+    Ink { accent: u32 },
 }
 
 /// Handle to the capture thread.
@@ -130,8 +133,9 @@ pub struct Snipper {
 }
 
 impl Snipper {
-    /// `open` is called with the id of the screenshot whose card was clicked.
-    pub fn start(open: impl Fn(i64) + Send + 'static) -> std::result::Result<Self, Error> {
+    /// `open` is called with the id of the screenshot whose card was clicked, `capture` when the drawing on
+    /// the screen asks for a screenshot.
+    pub fn start(open: impl Fn(i64) + Send + 'static, capture: impl Fn() + Send + 'static) -> std::result::Result<Self, Error> {
         let (work, inbox) = channel();
         let (ready, started) = channel();
         std::thread::Builder::new().name("sv-snip".into()).spawn(move || match create_windows() {
@@ -143,6 +147,8 @@ impl Snipper {
                     panel,
                     inbox,
                     open: Box::new(open),
+                    capture: Box::new(capture),
+                    ink: None,
                     pick: None,
                     last: None,
                     shown: None,
@@ -206,6 +212,11 @@ impl Snipper {
     }
 
     /// While the capture screen is open: takes the whole screen under the pointer, as `F` does.
+    /// Starts drawing on the live screen, or brings the drawing back.
+    pub fn ink(&self, accent: u32) {
+        self.send(Work::Ink { accent });
+    }
+
     pub fn take_screen(&self) {
         self.send(Work::TakeScreen);
     }
@@ -296,6 +307,9 @@ struct State {
     hud: Option<(HudView, Sender<HudButton>)>,
     /// Oldest first.
     pins: Vec<pin::PinView>,
+    capture: Box<dyn Fn()>,
+    /// Drawing on the live screen, while it goes on.
+    ink: Option<ink::Ink>,
 }
 
 thread_local! {
@@ -350,6 +364,7 @@ fn create_windows() -> Result<[HWND; 4]> {
             hud::hide_from_captures(w);
         }
         pin::register()?;
+        ink::register()?;
         Ok([window, card, border, panel])
     }
 }
@@ -392,6 +407,7 @@ impl State {
                     let taken = grab_screen().inspect_err(|e| eprintln!("screen capture failed: {}", e.message()));
                     let _ = reply.send(taken.ok());
                 }
+                Work::Ink { accent } => self.start_ink(accent),
                 Work::Pick { mode, accent, reply } => {
                     self.hide_card(); // it must not appear in the picture
                     if let Err(e) = self.begin(mode, accent, reply) {
@@ -1106,7 +1122,7 @@ mod tests {
     /// messages, they never get their turn, and the panel is dead although everything else works.
     #[test]
     fn the_panel_still_answers_after_the_mouse_has_left_it() {
-        let snipper = Snipper::start(|_| {}).unwrap();
+        let snipper = Snipper::start(|_| {}, || {}).unwrap();
         let (clicks, pressed) = channel();
         let buttons = vec![(HudButton::Done, "Stop and save"), (HudButton::Cancel, "Discard")];
         snipper.show_hud(Hud { area: Rect::new(60, 60, 200, 120), text: "Test".into(), buttons, accent: 0x7c8cff }, clicks);
@@ -1142,5 +1158,67 @@ mod tests {
         }
         assert_eq!(pressed.recv_timeout(Duration::from_secs(2)), Ok(HudButton::Cancel));
         snipper.hide_hud();
+    }
+
+    /// Drawing on the live screen: a stroke shows on the screen itself (so screenshots have it), its toolbar is
+    /// kept out of screenshots, Space lets the mouse through, S asks for a screenshot and Esc ends it all.
+    #[test]
+    #[ignore = "draws over the screen for a moment"]
+    fn drawing_on_the_screen() {
+        use windows::Win32::UI::HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
+        // SAFETY: plain call; fails harmlessly when the awareness is already set.
+        let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+        let (shots, shot) = channel();
+        let snipper = Snipper::start(|_| {}, move || {
+            let _ = shots.send(());
+        }).unwrap();
+        snipper.ink(0x7c8cff);
+        std::thread::sleep(Duration::from_millis(400));
+        let (layer, bar) = (own_window("ScreenVaultInk"), own_window("ScreenVaultInkBar"));
+        let at = |x: i32, y: i32| LPARAM(((y as u32) << 16 | x as u32 & 0xffff) as isize);
+        let red = |x: i32, y: i32| {
+            // SAFETY: the screen DC, released at once.
+            unsafe {
+                let dc = GetDC(None);
+                let c = GetPixel(dc, x, y);
+                ReleaseDC(None, dc);
+                c.0 & 0xffffff == 0x303bff // 0xff3b30 as COLORREF
+            }
+        };
+        let post = |msg: u32, w: usize, l: LPARAM| {
+            // SAFETY: our own window.
+            unsafe { PostMessageW(Some(layer), msg, WPARAM(w), l).unwrap() };
+        };
+        let key = |k: VIRTUAL_KEY| {
+            post(WM_KEYDOWN, k.0 as usize, LPARAM(1));
+            std::thread::sleep(Duration::from_millis(200));
+        };
+        // SAFETY: plain queries on our own windows.
+        let transparent = || unsafe { GetWindowLongW(layer, GWL_EXSTYLE) as u32 & WS_EX_TRANSPARENT.0 != 0 };
+        let mut affinity = 0;
+        // SAFETY: plain query on our own window.
+        unsafe { GetWindowDisplayAffinity(bar, &mut affinity).unwrap() };
+        assert_eq!(affinity, WDA_EXCLUDEFROMCAPTURE.0, "the toolbar is in screenshots");
+        // SAFETY: plain query.
+        let (x, y) = unsafe { (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN)) };
+        post(WM_LBUTTONDOWN, 1, at(300 - x, 500 - y));
+        post(WM_MOUSEMOVE, 1, at(500 - x, 500 - y));
+        post(WM_MOUSEMOVE, 1, at(700 - x, 500 - y));
+        post(WM_LBUTTONUP, 0, at(700 - x, 500 - y));
+        std::thread::sleep(Duration::from_millis(300));
+        let drawn = red(500, 500);
+        post(WM_RBUTTONUP, 0, at(10, 10)); // undo
+        std::thread::sleep(Duration::from_millis(300));
+        let undone = !red(500, 500);
+        key(VK_SPACE);
+        let through = transparent();
+        key(VK_SPACE);
+        let back = !transparent();
+        key(VK_S);
+        let asked = shot.recv_timeout(Duration::from_secs(1)).is_ok();
+        key(VK_ESCAPE);
+        // SAFETY: plain queries.
+        let gone = unsafe { !IsWindow(Some(layer)).as_bool() && !IsWindow(Some(bar)).as_bool() };
+        assert_eq!((drawn, undone, through, back, asked, gone), (true, true, true, true, true, true));
     }
 }

@@ -179,6 +179,8 @@ fn answer(app: &AppHandle, mut stream: TcpStream, root: &str, used: &Mutex<Insta
     match (request.method.as_str(), path) {
         ("GET", p) if p == root || p == format!("{root}/") => {
             *used.lock().unwrap() = Instant::now();
+            // The window ticks off "your phone is connected".
+            let _ = app.emit("phone-opened", ());
             reply(&mut stream, "200 OK", "text/html; charset=utf-8", page().as_bytes())
         }
         ("POST", p) if p == format!("{root}/send") => {

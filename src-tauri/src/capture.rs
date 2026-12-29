@@ -168,6 +168,18 @@ fn pick(app: &AppHandle, mode: Mode, window: Option<&WebviewWindow>) -> Result<P
     Ok(windows_tool::pick()?.map_or(Picked::Cancelled, |shot| Picked::Image { shot, mode, from: None }))
 }
 
+/// Starts drawing on the live screen, or ends it. `from_window` moves our window out of the way first.
+pub fn ink(app: &AppHandle, from_window: bool) {
+    let vault = app.state::<Vault>();
+    let Some(snipper) = &vault.snipper else { return };
+    if from_window {
+        if let Some(w) = app.get_webview_window("main") {
+            let _ = w.minimize();
+        }
+    }
+    snipper.ink(accent(&vault.pipeline.settings()));
+}
+
 fn accent(settings: &Settings) -> u32 {
     u32::from_str_radix(settings.accent.trim_start_matches('#'), 16).unwrap_or(0x7c8cff)
 }

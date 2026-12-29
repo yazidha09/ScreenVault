@@ -886,3 +886,35 @@ dialog::backdrop { backdrop-filter: blur(4px); }
 :is([data-theme="silver"], [data-theme="graphite"]) .toolbar .count:not(:empty) { background: var(--hover); color: var(--muted); }
 :is([data-theme="silver"], [data-theme="graphite"]) .grid .card:hover { transform: none; }
 :is([data-theme="silver"], [data-theme="graphite"]) .grid .card .hit:hover .thumb { box-shadow: var(--lift); }
+
+/* The gallery and what floats over it. */
+.gallery-area { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+.gallery-area > .pill { top: 14px; }
+/* A menu from a button near the bottom opens upwards. */
+.popover .panel.up { top: auto; bottom: calc(100% + 6px); transform-origin: bottom right; }
+.popover .panel.up.start { transform-origin: bottom left; }
+.actionbar .popover > button { height: 32px; }
+/* The phone window, with its guide (PhoneDialog.tsx). */
+dialog.phone { width: min(720px, calc(100vw - 40px)); padding: 22px; }
+dialog.phone[open] { display: grid; gap: 16px; }
+dialog.phone > header { display: flex; gap: 14px; align-items: flex-start; }
+dialog.phone > header .badge { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r3); color: #4cd18a; background: color-mix(in srgb, #4cd18a 16%, transparent); }
+dialog.phone > header h2 { font-size: 18px; margin-bottom: 4px; }
+dialog.phone > header p { font-size: 13px; color: var(--muted); }
+dialog.phone .how { display: grid; grid-template-columns: 240px 1fr; gap: 20px; align-items: start; }
+dialog.phone .code { padding: 12px; }
+dialog.phone .qr { width: 200px; height: 200px; }
+dialog.phone .qr.wait { display: block; border-radius: var(--r2); background: linear-gradient(100deg, var(--raised) 35%, var(--hover) 50%, var(--raised) 65%) 0 0 / 250% 100%; animation: shimmer 1.4s linear infinite; }
+dialog.phone .steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+dialog.phone .steps li { display: flex; gap: 12px; align-items: flex-start; }
+dialog.phone .steps .n { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; font-size: 12.5px; font-weight: 700; color: var(--accent); background: var(--accent-soft); transition: background 0.25s, color 0.25s; }
+dialog.phone .steps li.done .n { color: #0c1a12; background: #4cd18a; }
+dialog.phone .steps b { display: block; font-size: 13.5px; }
+dialog.phone .steps small { display: block; margin-top: 2px; line-height: 1.45; overflow-wrap: anywhere; }
+dialog.phone .steps li.done b { color: #4cd18a; }
+dialog.phone .trouble { border: 1px solid var(--line); border-radius: var(--r3); padding: 10px 14px; background: var(--bg); }
+dialog.phone .trouble summary { cursor: pointer; font-weight: 600; font-size: 13px; color: var(--muted); }
+dialog.phone .trouble ul { margin: 10px 0 2px; padding-left: 18px; display: grid; gap: 6px; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+dialog.phone footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; }
+@media (max-width: 640px) { dialog.phone .how { grid-template-columns: 1fr; justify-items: center; } }
+.nav[data-page="phone"] svg { color: #4cd18a; }

@@ -28,6 +28,7 @@ const nameOf = (format: string) => (format === "mp4" ? "Video" : format.toUpperC
 export const CAPTURES: [CaptureMode, IconName, string][] = [
   ["screen", "image", "Whole screen, at once"],
   ["edit", "edit", "Draw or blur"],
+  ["ink", "draw", "Draw on the screen"],
   ["text", "text", "Copy text"],
   ["table", "table", "Copy table"],
   ["scroll", "scroll", "Scrolling page"],

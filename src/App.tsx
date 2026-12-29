@@ -24,6 +24,7 @@ import { Cleanup } from "./components/Cleanup";
 import { Trim } from "./components/Trim";
 import { PhoneDialog } from "./components/PhoneDialog";
 import { Vault } from "./components/Vault";
+import { Popover } from "./components/Popover";
 import { Empty, NoMatches } from "./components/Empty";
 import { Gallery } from "./components/Gallery";
 import { Icon, type IconName } from "./components/Icon";
@@ -654,6 +655,7 @@ export function App() {
     <div className="app">
       {sidebar && (
         <Sidebar
+          onPhone={() => setPhone(true)}
           view={view}
           savedId={savedId}
           labels={labels}
@@ -699,6 +701,8 @@ export function App() {
             tooManyToRank={query.sort === "relevance" && gallery.sort !== "relevance" && !gallery.loading}
             onSave={filtered && savedId === null ? saveSearch : undefined}
           />
+          {/* The pill floats at the top of the gallery, under the toolbar however tall that is. */}
+          <div className="gallery-area">
           {gallery.outdated && (
             <button className="pill" onClick={refresh}>
               New screenshots, show them
@@ -731,6 +735,7 @@ export function App() {
               )
             }
           />
+          </div>
           {selected.size > 0 && (
             <div className="actionbar">
               <span>{number(selected.size)} selected</span>
@@ -756,18 +761,33 @@ export function App() {
                   <option value="new">{`New ${kind}…`}</option>
                 </select>
               ))}
-              <button onClick={exportSelected}>
-                <Icon name="export" size={16} />
-                Export…
-              </button>
-              <button onClick={makePdf} title="Put the selected screenshots into one PDF file">
-                <Icon name="file" size={16} />
-                PDF…
-              </button>
-              <button onClick={() => void moveToVault([...selected])} title="Lock the selected screenshots away, encrypted">
-                <Icon name="lock" size={16} />
-                Vault…
-              </button>
+              <Popover
+                label="More actions"
+                up
+                button={
+                  <>
+                    <Icon name="more" size={16} />
+                    More
+                  </>
+                }
+              >
+                {(close) => (
+                  <div className="menu">
+                    <button onClick={() => (close(), void exportSelected())}>
+                      <Icon name="export" size={16} />
+                      Export…
+                    </button>
+                    <button onClick={() => (close(), makePdf())}>
+                      <Icon name="file" size={16} />
+                      Make a PDF…
+                    </button>
+                    <button onClick={() => (close(), void moveToVault([...selected]))}>
+                      <Icon name="lock" size={16} />
+                      Move to the vault…
+                    </button>
+                  </div>
+                )}
+              </Popover>
               <button className="danger" onClick={() => deleteItems([...selected])}>
                 <Icon name="trash" size={16} />
                 Delete…
@@ -836,6 +856,7 @@ export function App() {
             [s?.scrollShortcut ?? "", "Capture a scrolling page"],
             [s?.recordShortcut ?? "", "Start or stop recording"],
             [s?.screenShortcut ?? "", "Whole screen, at once"],
+            [s?.inkShortcut ?? "", "Draw on the screen"],
           ]}
           onEdit={() => {
             setOverlay(null);

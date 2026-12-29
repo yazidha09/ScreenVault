@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.1
+
+- Draw on the screen, live: press Alt+Shift+W (or pick "Draw on the screen" under Capture, or in the tray menu) and
+  draw over anything with a pen, a marker, arrows and boxes while everything keeps moving underneath. Press S to
+  take a screenshot with your drawing in it; Space gives the mouse back to your programs without losing the drawing;
+  Ctrl+Z undoes, Esc ends it. The little toolbar never shows up in screenshots or recordings.
+- Screenshots from your phone are one click away: "From your phone" in the sidebar. Its window now guides you step by
+  step, ticks off each step as it happens (your phone is connected, screenshots received), and helps when nothing
+  happens on the phone.
+- The bar for selected screenshots fits again: Export, Make a PDF and Move to the vault are under its More button,
+  so Delete and the close button are no longer cut off.
+- "New screenshots, show them" appears at the top of the gallery instead of over the Date and Type buttons.
+
 ## 0.9.0
 
 - Go there: a screenshot of Chrome, Edge, Brave, Firefox, Opera or Vivaldi remembers the page it shows, and its

@@ -16,6 +16,8 @@ interface Props {
   onView: (v: View) => void;
   onSaved: (s: SavedSearch) => void;
   onLabelsChanged: () => void;
+  /** Opens the window that takes screenshots from a phone. */
+  onPhone: () => void;
 }
 
 export const COLORS = ["#ff6b6b", "#ff9f43", "#f7d046", "#4cd18a", "#3ecfd5", "#5b9dff", "#a583ff", "#ff7ac6"];
@@ -25,7 +27,7 @@ export async function createLabel(kind: LabelKind): Promise<number | undefined> 
   return answer ? attempt(api.createLabel(kind, answer.text)) : undefined;
 }
 
-export function Sidebar({ view, savedId, labels, progress, onView, onSaved, onLabelsChanged }: Props) {
+export function Sidebar({ view, savedId, labels, progress, onView, onSaved, onLabelsChanged, onPhone }: Props) {
   const item = (page: Page, icon: IconName, text: string) => (
     <button className="nav" data-page={page} aria-current={savedId === null && view.page === page} onClick={() => onView({ page })}>
       <Icon name={icon} />
@@ -77,6 +79,10 @@ export function Sidebar({ view, savedId, labels, progress, onView, onSaved, onLa
       {item("duplicates", "layers", "Duplicates")}
       {item("cleanup", "broom", "Clean up")}
       {item("vault", "lock", "Vault")}
+      <button className="nav" data-page="phone" onClick={onPhone}>
+        <Icon name="phone" />
+        <span>From your phone</span>
+      </button>
       <div className="scroll">
         {labels.saved.length > 0 && (
           <section>

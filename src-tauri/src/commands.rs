@@ -246,6 +246,9 @@ pub fn capture(app: AppHandle, mode: String) {
     if mode == "screen" {
         return cap::screen(&app, true);
     }
+    if mode == "ink" {
+        return cap::ink(&app, true);
+    }
     let mode = match mode.as_str() {
         "edit" => Mode::Edit,
         "text" => Mode::Text,

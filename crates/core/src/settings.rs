@@ -187,6 +187,8 @@ pub struct Settings {
     pub record_shortcut: String,
     /// Saves the whole screen at once, with nothing shown first.
     pub screen_shortcut: String,
+    /// Draws on the live screen.
+    pub ink_shortcut: String,
     /// Pictures per second in videos.
     pub record_fps: u32,
     pub video_quality: VideoQuality,
@@ -252,6 +254,7 @@ impl Default for Settings {
             scroll_shortcut: "Alt+Shift+D".into(),
             record_shortcut: "Alt+Shift+V".into(),
             screen_shortcut: "Ctrl+PrintScreen".into(),
+            ink_shortcut: "Alt+Shift+W".into(),
             record_fps: 30,
             video_quality: VideoQuality::Normal,
             gif_size: 10,

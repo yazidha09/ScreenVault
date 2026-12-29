@@ -139,9 +139,11 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         waiting.begin();
     });
     let handle = app.clone();
-    let snipper = snip::Snipper::start(move |id| {
-        window::show_item(&handle, id);
-    });
+    let shooter = app.clone();
+    let snipper = snip::Snipper::start(
+        move |id| window::show_item(&handle, id),
+        move || capture::start(&shooter, Mode::Image, false),
+    );
     app.manage(Vault {
         db,
         pipeline,
@@ -207,7 +209,7 @@ pub fn apply_theme(app: &AppHandle, theme: Theme) {
 type GlobalShortcut<'a> = (&'a str, fn(&AppHandle));
 
 /// Every shortcut that works in other programs, too.
-pub fn global_shortcuts(s: &Settings) -> [GlobalShortcut<'_>; 9] {
+pub fn global_shortcuts(s: &Settings) -> [GlobalShortcut<'_>; 10] {
     // One key cannot be registered twice.
     let extra = s.print_screen && s.capture_shortcut != print_screen::KEY;
     [
@@ -218,6 +220,7 @@ pub fn global_shortcuts(s: &Settings) -> [GlobalShortcut<'_>; 9] {
         (&s.scroll_shortcut, |app| capture::start(app, Mode::Scroll, false)),
         (&s.record_shortcut, |app| capture::start(app, Mode::Video, false)),
         (&s.screen_shortcut, |app| capture::screen(app, false)),
+        (&s.ink_shortcut, |app| capture::ink(app, false)),
         (&s.quick_shortcut, quick::toggle),
         (&s.paste_shortcut, paste::toggle),
     ]
@@ -337,9 +340,10 @@ pub fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let shot = item("capture", "Capture screenshot")?;
     let text = item("text", "Copy text from screen")?;
     let record = item("record", "Start or stop recording")?;
+    let ink = item("ink", "Draw on the screen")?;
     let find = item("find", "Quick Find")?;
     let leave = item("quit", "Quit")?;
-    Menu::with_items(app, &[&open, &find, &shot, &text, &record, &leave])
+    Menu::with_items(app, &[&open, &find, &shot, &text, &record, &ink, &leave])
 }
 
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
@@ -352,6 +356,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             "capture" => capture::start(app, Mode::Image, false),
             "text" => capture::start(app, Mode::Text, false),
             "record" => capture::start(app, Mode::Video, false),
+            "ink" => capture::ink(app, false),
             "find" => quick::toggle(app),
             "quit" => quit(app),
             _ => {}
