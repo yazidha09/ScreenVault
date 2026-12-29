@@ -1,6 +1,7 @@
 //! Drawing on the live screen: a see-through layer over every monitor that keeps what is drawn on it,
-//! while everything underneath goes on as usual. Its own bar chooses pen, marker, arrow, box and colour,
-//! undoes, clears, lets the mouse reach the programs below for a while, and takes a screenshot.
+//! while everything underneath goes on as usual. Its own bar chooses pen, marker, arrow, box, laser (lines that
+//! fade by themselves) and colour, undoes, clears, zooms in, lets the mouse reach the programs below for a while,
+//! and takes a screenshot.
 //!
 //! The layer is an ordinary layered window, so screenshots and recordings include the drawing by
 //! themselves. Only its bar is left out of them.
@@ -16,6 +17,12 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
+use std::time::{Duration, Instant};
+
+/// A laser line stays this long after it is drawn, then fades for `LASER_FADE`.
+const LASER_HOLD: Duration = Duration::from_millis(700);
+const LASER_FADE: Duration = Duration::from_millis(500);
+const LASER_TIMER: usize = 1;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tool {
@@ -24,6 +31,8 @@ pub enum Tool {
     Marker,
     Arrow,
     Box,
+    /// Like the pen, but gone a moment later: for pointing at things.
+    Laser,
 }
 
 /// Red, yellow, green, blue, white, black.
@@ -48,8 +57,8 @@ impl Stroke {
     fn segments(&self) -> Vec<Segment> {
         let (Some(&a), Some(&b)) = (self.points.first(), self.points.last()) else { return Vec::new() };
         match self.tool {
-            Tool::Pen | Tool::Marker if self.points.len() == 1 => vec![(a, a)],
-            Tool::Pen | Tool::Marker => self.points.windows(2).map(|w| (w[0], w[1])).collect(),
+            Tool::Pen | Tool::Marker | Tool::Laser if self.points.len() == 1 => vec![(a, a)],
+            Tool::Pen | Tool::Marker | Tool::Laser => self.points.windows(2).map(|w| (w[0], w[1])).collect(),
             Tool::Box => vec![(a, (b.0, a.1)), ((b.0, a.1), b), (b, (a.0, b.1)), ((a.0, b.1), a)],
             Tool::Arrow => {
                 let (dx, dy) = (b.0 - a.0, b.1 - a.1);
@@ -168,16 +177,31 @@ impl Cover {
 }
 
 /// Draws `stroke` over premultiplied pixels (`0xAARRGGBB`), `width` by `height`.
-pub fn paint(pixels: &mut [u32], width: i32, height: i32, stroke: &Stroke) {
-    let area = stroke.bounds().intersect(&Rect::new(0, 0, width, height));
-    if area.is_empty() {
+#[cfg(test)]
+fn paint(pixels: &mut [u32], width: i32, height: i32, stroke: &Stroke) {
+    paint_in(pixels, width, height, stroke, &Rect::new(0, 0, width, height), 1.0);
+}
+
+/// Draws the part of `stroke` inside `clip`, `fade` from 0 (not at all) to 1.
+fn paint_in(pixels: &mut [u32], width: i32, height: i32, stroke: &Stroke, clip: &Rect, fade: f32) {
+    let area = stroke.bounds().intersect(clip).intersect(&Rect::new(0, 0, width, height));
+    if area.is_empty() || fade <= 0.0 {
         return;
     }
     let mut cover = Cover::new(area);
     for segment in stroke.segments() {
         cover.add(segment, stroke.width / 2.0);
     }
-    cover.show(pixels, None, width, &area, stroke.color, stroke.opacity());
+    cover.show(pixels, None, width, &area, stroke.color, stroke.opacity() * fade);
+}
+
+/// How much of a laser line is left `age` after it was drawn.
+fn laser_left(age: Duration) -> f32 {
+    if age <= LASER_HOLD {
+        1.0
+    } else {
+        (1.0 - (age - LASER_HOLD).as_secs_f32() / LASER_FADE.as_secs_f32()).max(0.0)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -188,6 +212,7 @@ enum Button {
     Clear,
     /// The mouse goes to the programs below, or back to drawing.
     Through,
+    Zoom,
     Shot,
     Close,
 }
@@ -204,7 +229,12 @@ pub(super) struct Ink {
     cover: Cover,
     changed: Vec<Rect>,
     strokes: Vec<Stroke>,
+    /// Laser lines, and when each was let go.
+    fading: Vec<(Stroke, Instant)>,
     current: Option<Stroke>,
+    zoom: Option<Zoom>,
+    /// The bar without the keys, when it would not fit on the screen.
+    compact: bool,
     tool: Tool,
     color: usize,
     through: bool,
@@ -218,16 +248,21 @@ pub(super) struct Ink {
 
 const LAYER: &str = "ScreenVaultInk";
 const BAR: &str = "ScreenVaultInkBar";
+const ZOOM: &str = "ScreenVaultInkZoom";
 
 pub(super) fn register() -> Result<()> {
     // SAFETY: plain class registration; the names outlive the calls.
     unsafe {
         let instance = GetModuleHandleW(None)?.into();
-        for (name, cursor) in [(LAYER, IDC_CROSS), (BAR, IDC_HAND)] {
+        for (name, cursor) in [(LAYER, IDC_CROSS), (BAR, IDC_HAND), (ZOOM, IDC_ARROW)] {
             let class = Wide::new(name);
             RegisterClassExW(&WNDCLASSEXW {
                 cbSize: size_of::<WNDCLASSEXW>() as u32,
-                lpfnWndProc: if name == LAYER { Some(layer_proc) } else { Some(bar_proc) },
+                lpfnWndProc: Some(match name {
+                    LAYER => layer_proc,
+                    BAR => bar_proc,
+                    _ => zoom_proc,
+                }),
                 hInstance: instance,
                 hCursor: LoadCursorW(None, cursor)?,
                 lpszClassName: class.ptr(),
@@ -275,7 +310,10 @@ impl Ink {
                 cover: Cover::new(Rect::default()),
                 changed: Vec::new(),
                 strokes: Vec::new(),
+                fading: Vec::new(),
                 current: None,
+                zoom: None,
+                compact: false,
                 tool: Tool::Pen,
                 color: 0,
                 through: false,
@@ -322,13 +360,58 @@ impl Ink {
 
     /// Draws every stroke anew, after one was taken away.
     fn redraw(&mut self) {
-        let (w, h) = (self.layer.width, self.layer.height);
-        let pixels = self.layer.pixels_mut();
-        pixels.fill(BACKGROUND);
-        for s in &self.strokes {
-            paint(pixels, w, h, s);
+        self.recompose(&self.layer.bounds(), Instant::now());
+    }
+
+    /// Draws `area` anew from the strokes, as they are at `now`: laser lines fade.
+    fn recompose(&mut self, area: &Rect, now: Instant) {
+        let area = area.intersect(&self.layer.bounds());
+        if area.is_empty() {
+            return;
         }
-        self.push(None);
+        let (w, h) = (self.layer.width, self.layer.height);
+        let drawing = self.current.is_some();
+        // While a line is being drawn, what is under it is redrawn, then the line over it again.
+        let pixels: &mut [u32] = if drawing { &mut self.base } else { self.layer.pixels_mut() };
+        for y in area.top..area.bottom {
+            let row = (y * w) as usize;
+            pixels[row + area.left as usize..row + area.right as usize].fill(BACKGROUND);
+        }
+        for s in &self.strokes {
+            paint_in(pixels, w, h, s, &area, 1.0);
+        }
+        for (s, at) in &self.fading {
+            paint_in(pixels, w, h, s, &area, laser_left(now.saturating_duration_since(*at)));
+        }
+        if let Some(stroke) = &self.current {
+            let (color, opacity) = (stroke.color, stroke.opacity());
+            self.cover.show(self.layer.pixels_mut(), Some(&self.base), w, &area, color, opacity);
+        }
+        self.push(Some(area));
+    }
+
+    /// Lets laser lines fade, and forgets those that have.
+    fn tick(&mut self) {
+        let now = Instant::now();
+        let mut area: Option<Rect> = None;
+        for (s, _) in &self.fading {
+            let b = s.bounds();
+            area = Some(area.map_or(b, |a| a.union(&b)));
+        }
+        let Some(area) = area else { return self.stop_ticking() };
+        // Nothing changes while they are still held.
+        if self.fading.iter().any(|(_, at)| now.saturating_duration_since(*at) > LASER_HOLD) {
+            self.fading.retain(|(_, at)| now.saturating_duration_since(*at) < LASER_HOLD + LASER_FADE);
+            self.recompose(&area, now);
+        }
+        if self.fading.is_empty() {
+            self.stop_ticking();
+        }
+    }
+
+    fn stop_ticking(&self) {
+        // SAFETY: our own window and timer.
+        let _ = unsafe { KillTimer(Some(self.layer_window), LASER_TIMER) };
     }
 
     fn width_of(&self, tool: Tool) -> f32 {
@@ -338,6 +421,7 @@ impl Ink {
                 Tool::Marker => 20.0,
                 Tool::Arrow => 5.0,
                 Tool::Box => 4.0,
+                Tool::Laser => 6.0,
             }
     }
 
@@ -360,7 +444,7 @@ impl Ink {
     fn drag(&mut self, p: (i32, i32), straight: bool) {
         let point = (p.0 as f32, p.1 as f32);
         let Some(stroke) = &mut self.current else { return };
-        let freehand = matches!(stroke.tool, Tool::Pen | Tool::Marker);
+        let freehand = matches!(stroke.tool, Tool::Pen | Tool::Marker | Tool::Laser);
         let anew = !freehand || straight; // the shape changes as a whole, not only at its end
         if freehand && !straight && stroke.points.len() > 1 && stroke.points.last() == Some(&point) {
             return;
@@ -400,7 +484,13 @@ impl Ink {
 
     fn release(&mut self) {
         if let Some(stroke) = self.current.take() {
-            self.strokes.push(stroke);
+            if stroke.tool == Tool::Laser {
+                self.fading.push((stroke, Instant::now()));
+                // SAFETY: our own window; the timer goes once nothing is left to fade.
+                unsafe { SetTimer(Some(self.layer_window), LASER_TIMER, 33, None) };
+            } else {
+                self.strokes.push(stroke);
+            }
         }
         self.changed.clear();
     }
@@ -413,6 +503,7 @@ impl Ink {
 
     fn clear(&mut self) {
         self.strokes.clear();
+        self.fading.clear();
         self.redraw();
     }
 
@@ -439,6 +530,8 @@ impl Ink {
             Button::Tool(Tool::Marker) => ("Marker", "M"),
             Button::Tool(Tool::Arrow) => ("Arrow", "A"),
             Button::Tool(Tool::Box) => ("Box", "R"),
+            Button::Tool(Tool::Laser) => ("Laser", "L"),
+            Button::Zoom => ("Zoom", "Z"),
             Button::Undo => ("Undo", "Ctrl+Z"),
             Button::Clear => ("Clear", "Del"),
             Button::Through => ("Use the mouse", "Space"),
@@ -456,6 +549,9 @@ impl Ink {
     }
 
     fn label_width(&self, name: &str, key: &str) -> i32 {
+        if self.compact {
+            return self.bar.text_width(name, &self.fonts.1) + self.px(22.0);
+        }
         self.bar.text_width(name, &self.fonts.1) + self.bar.text_width(key, &self.fonts.0) + self.px(30.0)
     }
 
@@ -464,9 +560,9 @@ impl Ink {
         let mut x = pad;
         let mut out = Vec::new();
         let groups: [&[Button]; 4] = [
-            &[Button::Tool(Tool::Pen), Button::Tool(Tool::Marker), Button::Tool(Tool::Arrow), Button::Tool(Tool::Box)],
+            &[Button::Tool(Tool::Pen), Button::Tool(Tool::Marker), Button::Tool(Tool::Arrow), Button::Tool(Tool::Box), Button::Tool(Tool::Laser)],
             &[Button::Color(0), Button::Color(1), Button::Color(2), Button::Color(3), Button::Color(4), Button::Color(5)],
-            &[Button::Undo, Button::Clear, Button::Through],
+            &[Button::Undo, Button::Clear, Button::Zoom, Button::Through],
             &[Button::Shot, Button::Close],
         ];
         for group in groups {
@@ -493,6 +589,10 @@ impl Ink {
     }
 
     fn place_bar(&mut self, screen: &Rect) -> Result<()> {
+        let fits = |ink: &Self| ink.buttons().last().map_or(0, |b| b.1.right) + ink.px(8.0) <= screen.width() - ink.px(24.0);
+        if !fits(self) {
+            self.compact = true; // the keys are left out, and still work
+        }
         let buttons = self.buttons();
         let width = buttons.last().map_or(0, |b| b.1.right) + self.px(8.0);
         let height = self.px(52.0);
@@ -528,7 +628,9 @@ impl Ink {
                     c.disc(&dot, COLORS[i]);
                 }
                 other => {
-                    let chosen = other == Button::Tool(self.tool) || (other == Button::Through && self.through);
+                    let chosen = other == Button::Tool(self.tool)
+                        || (other == Button::Through && self.through)
+                        || (other == Button::Zoom && self.zoom.is_some());
                     if chosen {
                         c.fill(&cell, self.accent);
                     } else if hovered {
@@ -538,8 +640,10 @@ impl Ink {
                     let (name, key) = self.label_of(other);
                     let text = Rect { left: cell.left + self.px(10.0), ..cell };
                     c.text(name, &text, &self.fonts.1, shade, DT_VCENTER | DT_SINGLELINE);
-                    let text = Rect { right: cell.right - self.px(10.0), ..cell };
-                    c.text(key, &text, &self.fonts.0, if chosen { shade } else { MUTED }, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+                    if !self.compact {
+                        let text = Rect { right: cell.right - self.px(10.0), ..cell };
+                        c.text(key, &text, &self.fonts.0, if chosen { shade } else { MUTED }, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+                    }
                 }
             }
         }
@@ -554,6 +658,7 @@ impl Ink {
 
 impl Drop for Ink {
     fn drop(&mut self) {
+        self.zoom = None;
         // SAFETY: our own windows.
         unsafe {
             let _ = DestroyWindow(self.bar_window);
@@ -593,6 +698,13 @@ impl State {
             }
             Button::Undo => ink.undo(),
             Button::Clear => ink.clear(),
+            Button::Zoom => {
+                if ink.zoom.is_some() {
+                    ink.end_zoom();
+                } else {
+                    ink.begin_zoom();
+                }
+            }
             Button::Through => {
                 let through = !ink.through;
                 ink.set_through(through);
@@ -615,6 +727,8 @@ impl State {
             VK_M => Button::Tool(Tool::Marker),
             VK_A => Button::Tool(Tool::Arrow),
             VK_R => Button::Tool(Tool::Box),
+            VK_L => Button::Tool(Tool::Laser),
+            VK_Z if !ctrl => Button::Zoom,
             VK_Z if ctrl => Button::Undo,
             VK_DELETE | VK_BACK => Button::Clear,
             VK_SPACE => Button::Through,
@@ -655,6 +769,11 @@ extern "system" fn layer_proc(window: HWND, msg: u32, w: WPARAM, l: LPARAM) -> L
         }),
         // The right button undoes, as quick as a click.
         WM_RBUTTONUP => with_state(|s| s.ink_button(Button::Undo)),
+        WM_TIMER if w.0 == LASER_TIMER => with_state(|s| {
+            if let Some(ink) = &mut s.ink {
+                ink.tick();
+            }
+        }),
         WM_KEYDOWN | WM_SYSKEYDOWN => with_state(|s| {
             if l.0 & 1 << 30 == 0 {
                 s.ink_key(VIRTUAL_KEY(w.0 as u16));
@@ -714,6 +833,181 @@ extern "system" fn bar_proc(window: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRE
     LRESULT(0)
 }
 
+// ---------------------------------------------------------------- zoom
+
+/// A still of one screen with the drawing on it, shown larger around the pointer. Moving the pointer looks
+/// around, the wheel zooms in and out, a click or Z goes back.
+struct Zoom {
+    window: HWND,
+    still: Canvas,
+    /// The screen, in desktop coordinates.
+    screen: Rect,
+    level: f32,
+    /// The pointer, on the screen.
+    at: (i32, i32),
+    /// While the pointer moves, the picture is drawn the quick way; once it rests, the smooth way.
+    moving: bool,
+}
+
+/// How long the pointer rests before the smooth picture.
+const RESTING_TIMER: usize = 2;
+
+impl Zoom {
+    fn start() -> Result<Self> {
+        // SAFETY: a window of our own, destroyed in `Drop`; the screen's DC is released at once.
+        unsafe {
+            let mut p = POINT::default();
+            let _ = GetCursorPos(&mut p);
+            let monitor = MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST);
+            let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+            let _ = GetMonitorInfoW(monitor, &mut info);
+            let screen: Rect = info.rcMonitor.into();
+            let still = Canvas::new(screen.width(), screen.height())?;
+            let dc = GetDC(None);
+            let _ = BitBlt(still.dc, 0, 0, screen.width(), screen.height(), Some(dc), screen.left, screen.top, SRCCOPY);
+            ReleaseDC(None, dc);
+            let class = Wide::new(ZOOM);
+            let window = CreateWindowExW(
+                WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
+                class.ptr(),
+                class.ptr(),
+                WS_POPUP,
+                screen.left,
+                screen.top,
+                screen.width(),
+                screen.height(),
+                None,
+                None,
+                Some(GetModuleHandleW(None)?.into()),
+                None,
+            )?;
+            set_dwm_flag(window, DWMWA_TRANSITIONS_FORCEDISABLED, true);
+            let zoom = Self { window, still, screen, level: 2.0, at: (p.x - screen.left, p.y - screen.top), moving: false };
+            let _ = ShowWindow(window, SW_SHOW);
+            let _ = SetForegroundWindow(window);
+            Ok(zoom)
+        }
+    }
+
+    /// The part of the still that fills the screen. What is under the pointer stays under it, so moving to an
+    /// edge of the screen shows that edge.
+    fn source(&self) -> Rect {
+        let (w, h) = (self.screen.width() as f32, self.screen.height() as f32);
+        let keep = 1.0 - 1.0 / self.level;
+        let (left, top) = (self.at.0 as f32 * keep, self.at.1 as f32 * keep);
+        Rect::new(left.round() as i32, top.round() as i32, (w / self.level).round() as i32, (h / self.level).round() as i32)
+    }
+
+    fn paint(&self, dc: HDC) {
+        let s = self.source();
+        // SAFETY: both DCs are alive for the call.
+        unsafe {
+            SetStretchBltMode(dc, if self.moving { COLORONCOLOR } else { HALFTONE });
+            let _ = SetBrushOrgEx(dc, 0, 0, None);
+            let _ = StretchBlt(dc, 0, 0, self.screen.width(), self.screen.height(), Some(self.still.dc), s.left, s.top, s.width(), s.height(), SRCCOPY);
+        }
+    }
+
+    fn look_at(&mut self, at: (i32, i32)) {
+        if at != self.at {
+            self.at = at;
+            self.changed();
+        }
+    }
+
+    /// `steps` of the wheel: up zooms in.
+    fn wheel(&mut self, steps: f32) {
+        self.level = (self.level * 1.25f32.powf(steps)).clamp(1.25, 8.0);
+        self.changed();
+    }
+
+    fn changed(&mut self) {
+        self.moving = true;
+        // SAFETY: our own window; setting the timer again starts it over.
+        unsafe {
+            SetTimer(Some(self.window), RESTING_TIMER, 150, None);
+            let _ = InvalidateRect(Some(self.window), None, false);
+        }
+    }
+
+    fn rested(&mut self) {
+        self.moving = false;
+        // SAFETY: our own window and timer.
+        unsafe {
+            let _ = KillTimer(Some(self.window), RESTING_TIMER);
+            let _ = InvalidateRect(Some(self.window), None, false);
+        }
+    }
+}
+
+impl Drop for Zoom {
+    fn drop(&mut self) {
+        // SAFETY: our own window.
+        let _ = unsafe { DestroyWindow(self.window) };
+    }
+}
+
+impl Ink {
+    fn begin_zoom(&mut self) {
+        match Zoom::start() {
+            Ok(zoom) => self.zoom = Some(zoom),
+            Err(e) => eprintln!("zoom failed: {}", e.message()),
+        }
+        // SAFETY: our own window; the bar stays over the zoom.
+        unsafe {
+            let _ = SetWindowPos(self.bar_window, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+        self.draw_bar();
+    }
+
+    fn end_zoom(&mut self) {
+        self.zoom = None;
+        if !self.through {
+            // SAFETY: our own window takes the keyboard back.
+            let _ = unsafe { SetForegroundWindow(self.layer_window) };
+        }
+        self.draw_bar();
+    }
+}
+
+extern "system" fn zoom_proc(window: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    match msg {
+        WM_MOUSEMOVE => drop(with_state(|s| {
+            if let Some(zoom) = s.ink.as_mut().and_then(|i| i.zoom.as_mut()) {
+                zoom.look_at(point(l));
+            }
+        })),
+        WM_MOUSEWHEEL => drop(with_state(|s| {
+            if let Some(zoom) = s.ink.as_mut().and_then(|i| i.zoom.as_mut()) {
+                zoom.wheel((w.0 >> 16) as u16 as i16 as f32 / WHEEL_DELTA as f32);
+            }
+        })),
+        WM_TIMER if w.0 == RESTING_TIMER => drop(with_state(|s| {
+            if let Some(zoom) = s.ink.as_mut().and_then(|i| i.zoom.as_mut()) {
+                zoom.rested();
+            }
+        })),
+        WM_LBUTTONUP | WM_RBUTTONUP => drop(with_state(|s| s.ink_button(Button::Zoom))),
+        WM_KEYDOWN | WM_SYSKEYDOWN => drop(with_state(|s| {
+            let key = VIRTUAL_KEY(w.0 as u16);
+            if l.0 & 1 << 30 != 0 {
+                return;
+            }
+            // Esc leaves the zoom, not the drawing.
+            if key == VK_ESCAPE { s.ink_button(Button::Zoom) } else { s.ink_key(key) }
+        })),
+        WM_ERASEBKGND => return LRESULT(1),
+        WM_PAINT => paint_window(window, |s, dc| {
+            if let Some(zoom) = s.ink.as_ref().and_then(|i| i.zoom.as_ref()) {
+                zoom.paint(dc);
+            }
+        }),
+        // SAFETY: default handling with the arguments we were given.
+        _ => return unsafe { DefWindowProcW(window, msg, w, l) },
+    }
+    LRESULT(0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -763,6 +1057,28 @@ mod tests {
             assert_eq!(alpha(at(&q, x, y)), 255, "side through {x},{y}");
         }
         assert_eq!(at(&q, 50, 30), BACKGROUND, "empty inside");
+    }
+
+    #[test]
+    fn laser_lines_stay_a_moment_then_fade_away() {
+        assert_eq!(laser_left(Duration::ZERO), 1.0);
+        assert_eq!(laser_left(LASER_HOLD), 1.0);
+        let half = laser_left(LASER_HOLD + LASER_FADE / 2);
+        assert!((0.45..=0.55).contains(&half), "{half}");
+        assert_eq!(laser_left(LASER_HOLD + LASER_FADE), 0.0);
+        assert_eq!(laser_left(Duration::from_secs(60)), 0.0);
+        // A faded line leaves nothing behind, and a half faded one is lighter.
+        let s = Stroke { tool: Tool::Laser, color: 0xff3b30, width: 6.0, points: vec![(10.0, 30.0), (90.0, 30.0)] };
+        let full = Rect::new(0, 0, 100, 60);
+        let mut p = layer();
+        paint_in(&mut p, 100, 60, &s, &full, 0.0);
+        assert!(p.iter().all(|&v| v == BACKGROUND));
+        paint_in(&mut p, 100, 60, &s, &full, 0.5);
+        assert!((120..=135).contains(&alpha(at(&p, 50, 30))));
+        // Only inside the part that is drawn anew.
+        let mut q = layer();
+        paint_in(&mut q, 100, 60, &s, &Rect::new(0, 0, 50, 60), 1.0);
+        assert_eq!((alpha(at(&q, 40, 30)), at(&q, 60, 30)), (255, BACKGROUND));
     }
 
     #[test]

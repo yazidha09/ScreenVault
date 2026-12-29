@@ -13,8 +13,8 @@ mod pin;
 pub mod screen;
 pub mod sound;
 
-pub use gdi::Canvas;
-use gdi::{Font, Wide};
+pub use gdi::{Canvas, Font};
+use gdi::Wide;
 pub use geometry::Rect;
 pub use hud::Hud;
 pub use pin::{Pin, LARGEST_PICTURE};
@@ -997,6 +997,12 @@ fn paint(window: HWND, draw: impl FnOnce(&mut State, HDC)) {
 
 // ---------------------------------------------------------------- looking around
 
+/// The size of text on the screen at `point`, 1 for 100%.
+pub fn scale_at(point: (i32, i32)) -> f32 {
+    // SAFETY: plain query.
+    monitor_scale(unsafe { MonitorFromPoint(POINT { x: point.0, y: point.1 }, MONITOR_DEFAULTTONEAREST) })
+}
+
 fn monitor_scale(monitor: HMONITOR) -> f32 {
     let (mut x, mut y) = (96, 96);
     // SAFETY: both outputs are valid; on failure they keep the default.
@@ -1214,6 +1220,39 @@ mod tests {
         let through = transparent();
         key(VK_SPACE);
         let back = !transparent();
+        // A laser line is there, then gone by itself.
+        key(VK_L);
+        post(WM_LBUTTONDOWN, 1, at(300 - x, 600 - y));
+        post(WM_MOUSEMOVE, 1, at(700 - x, 600 - y));
+        post(WM_LBUTTONUP, 0, at(700 - x, 600 - y));
+        std::thread::sleep(Duration::from_millis(250));
+        let laser = red(500, 600);
+        std::thread::sleep(Duration::from_millis(1_400));
+        let faded = !red(500, 600);
+        // Zoom: a window over the screen, which Esc closes without ending the drawing.
+        key(VK_Z);
+        // SAFETY: plain queries.
+        let zoomed = unsafe { IsWindowVisible(own_window("ScreenVaultInkZoom")).as_bool() };
+        // SAFETY: our own window.
+        unsafe { PostMessageW(Some(own_window("ScreenVaultInkZoom")), WM_KEYDOWN, WPARAM(VK_ESCAPE.0 as usize), LPARAM(1)).unwrap() };
+        std::thread::sleep(Duration::from_millis(200));
+        // SAFETY: plain query.
+        let unzoomed = unsafe { IsWindow(Some(layer)).as_bool() } && {
+            let class = Wide::new("ScreenVaultInkZoom");
+            // SAFETY: plain query; our own process has no such window any more.
+            let mut found = HWND::default();
+            let mut any = false;
+            while let Ok(w) = unsafe { FindWindowExW(None, Some(found), class.ptr(), None) } {
+                let mut process = 0;
+                // SAFETY: plain query.
+                unsafe { GetWindowThreadProcessId(w, Some(&mut process)) };
+                any |= process == std::process::id();
+                found = w;
+            }
+            !any
+        };
+        assert_eq!((laser, faded, zoomed, unzoomed), (true, true, true, true));
+        key(VK_P);
         key(VK_S);
         let asked = shot.recv_timeout(Duration::from_secs(1)).is_ok();
         key(VK_ESCAPE);

@@ -34,6 +34,7 @@ export const ACTIONS = [
   { id: "copySmaller", group: "Screenshot", title: "Copy a smaller copy, for chats and e-mail", keys: "" },
   { id: "copyTable", group: "Screenshot", title: "Copy as table, for Excel or Google Sheets", keys: "" },
   { id: "toVault", group: "Screenshot", title: "Move to the vault", keys: "" },
+  { id: "toPhone", group: "Screenshot", title: "Send to your phone", keys: "" },
   { id: "trim", group: "Screenshot", title: "Trim a video or GIF", keys: "" },
   { id: "pinItem", group: "Screenshot", title: "Pin to screen", keys: "P" },
   { id: "draw", group: "Screenshot", title: "Draw or blur", keys: "E" },

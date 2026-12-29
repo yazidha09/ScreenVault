@@ -205,6 +205,8 @@ export interface Settings {
   gifSize: number;
   recordSound: boolean;
   recordPointer: boolean;
+  recordClicks: boolean;
+  recordKeys: boolean;
   pictureSearch: boolean;
   checkUpdates: boolean;
   /** Written by the engine only. */
@@ -384,6 +386,8 @@ export const api = {
   openLink: (url: string) => invoke<void>("open_fact", { kind: "link", value: url }),
   linkSpots: (id: number) => invoke<Spot[]>("link_spots", { id }),
   phoneStart: () => invoke<PhoneSession>("phone_start"),
+  /** The same page, with these screenshots ready to be saved on the phone. */
+  phoneShare: (ids: number[]) => invoke<PhoneSession>("phone_share", { ids }),
   phoneStop: () => invoke<void>("phone_stop"),
   toggleQuick: () => invoke<void>("toggle_quick"),
   hideQuick: () => invoke<void>("hide_quick"),

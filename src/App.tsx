@@ -143,7 +143,8 @@ export function App() {
   /** A recording being trimmed. */
   const [trimming, setTrimming] = useState<Item | null>(null);
   /** The window for screenshots from a phone is open. */
-  const [phone, setPhone] = useState(false);
+  /** The phone window: `true` to get screenshots, or the ones to send. */
+  const [phone, setPhone] = useState<true | number[] | false>(false);
   const closePhone = useCallback(() => setPhone(false), []);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -547,6 +548,7 @@ export function App() {
     copySmaller: one && !isVideo(one) && !isPdf(one) ? () => copySmaller(one.id) : undefined,
     copyTable: one && !isVideo(one) && one.fileFormat !== "gif" ? () => copyTable(one.id) : undefined,
     toVault: has ? () => moveToVault(targets) : undefined,
+    toPhone: has ? () => setPhone(targets) : undefined,
     trim: one && canTrim(one) ? () => setTrimming(one) : undefined,
     pinItem: one && (() => pinItem(one.id)),
     openFile: one && (() => attempt(api.openFile(one.id))),
@@ -781,6 +783,10 @@ export function App() {
                       <Icon name="file" size={16} />
                       Make a PDF…
                     </button>
+                    <button onClick={() => (close(), setPhone([...selected]))}>
+                      <Icon name="phone" size={16} />
+                      Send to your phone…
+                    </button>
                     <button onClick={() => (close(), void moveToVault([...selected]))}>
                       <Icon name="lock" size={16} />
                       Move to the vault…
@@ -817,12 +823,13 @@ export function App() {
           onDraw={isVideo(one) || isPdf(one) ? undefined : () => void attempt(api.edit(one.id))}
           onTable={isVideo(one) || one.fileFormat === "gif" ? undefined : () => void copyTable(one.id)}
           onVault={() => void moveToVault([one.id])}
+          onPhone={() => setPhone([one.id])}
           onTrim={canTrim(one) ? () => setTrimming(one) : undefined}
           onLabelsChanged={loadLabels}
         />
       )}
       {zoomed && <Lightbox item={zoomed} onClose={closeZoom} onStep={step} />}
-      {phone && <PhoneDialog onClose={closePhone} />}
+      {phone && <PhoneDialog send={phone === true ? undefined : phone} onClose={closePhone} />}
       {trimming && (
         <Trim
           item={trimming}

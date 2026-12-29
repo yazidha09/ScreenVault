@@ -312,8 +312,14 @@ mod platform {
             Ok(joined(lines))
         }
 
+        /// With the lines only another language reads: what the import found must not slip through
+        /// when it is hidden. A card number on an English receipt is sometimes read only in French.
         fn words(&self, image: &DynamicImage) -> Result<Vec<Vec<Word>>> {
-            self.main.words(image)
+            let mut lines = self.main.plain_lines(image)?;
+            for (engine, _) in &self.others {
+                add_missing(&mut lines, engine.plain_lines(image)?);
+            }
+            Ok(lines.into_iter().map(|l| l.words).filter(|w| !w.is_empty()).collect())
         }
     }
 

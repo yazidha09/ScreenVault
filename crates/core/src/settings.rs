@@ -195,6 +195,10 @@ pub struct Settings {
     /// Largest size of a GIF in MB. Longer or busier ones are made coarser to fit.
     pub gif_size: u32,
     pub record_sound: bool,
+    /// Rings where the mouse clicks, in recordings.
+    pub record_clicks: bool,
+    /// Keyboard shortcuts in recordings; never what is typed.
+    pub record_keys: bool,
     pub record_pointer: bool,
     /// Search by what pictures show, once its model has been downloaded.
     pub picture_search: bool,
@@ -259,6 +263,8 @@ impl Default for Settings {
             video_quality: VideoQuality::Normal,
             gif_size: 10,
             record_sound: true,
+            record_clicks: true,
+            record_keys: true,
             record_pointer: true,
             picture_search: true,
             check_updates: true,

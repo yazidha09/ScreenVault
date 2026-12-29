@@ -12,7 +12,7 @@ Fast, free and private, for Windows. No account, nothing is uploaded.
 
 [![Downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fyazidha09%2FScreenVault%2Fbadges%2Fdownloads.json)](https://github.com/yazidha09/ScreenVault/releases)
 
-[Before you install](#before-you-install) · [First steps](#first-steps) · [Questions](#questions) · [Privacy](PRIVACY.md) · [Full guide](docs/GUIDE.md)
+[Website](https://yazidha09.github.io/ScreenVault/) · [Before you install](#before-you-install) · [First steps](#first-steps) · [Questions](#questions) · [Privacy](PRIVACY.md) · [Full guide](docs/GUIDE.md)
 
 <img src="docs/images/demo.gif" width="820" alt="Typing “red car” finds the screenshot of a red car, although no text in it says so">
 
@@ -92,7 +92,7 @@ ScreenVault.exe. Nothing is installed: everything stays in its Data folder. Its 
 > **Why does Windows warn me?** Windows shows this for every new program whose maker has not paid for a signing
 > certificate. It does not mean that something bad was found. Only continue if you downloaded the file from
 > **github.com/yazidha09/ScreenVault**. To be completely sure, compare its fingerprint with the one on the download
-> page. In PowerShell: `Get-FileHash "$HOME\Downloads\ScreenVault_0.9.1_x64-setup.exe"`
+> page. In PowerShell: `Get-FileHash "$HOME\Downloads\ScreenVault_0.9.2_x64-setup.exe"`
 
 This is an early version. It works well on the computers it has been tested on, but you may find problems others have
 not. Please [tell me about them](https://github.com/yazidha09/ScreenVault/issues/new?template=bug_report.yml).

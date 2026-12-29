@@ -4,6 +4,8 @@
 //! The page exists only while its window is open (and at most 15 minutes without use), only on the local
 //! network, and only for whoever has the code: its address holds a random secret. Only pictures are taken,
 //! each into the library like an import.
+//!
+//! The other way works the same: screenshots chosen in ScreenVault, and only those, can be saved on the phone.
 
 use crate::Vault;
 use screenvault_core::i18n::tr;
@@ -12,7 +14,7 @@ use screenvault_core::{imaging, storage, Error, Result};
 use serde::Serialize;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{IpAddr, TcpListener, TcpStream, UdpSocket};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -41,8 +43,42 @@ struct Running {
 
 static RUNNING: Mutex<Option<Running>> = Mutex::new(None);
 
-/// Opens the page, or says where it is if it is open already.
+/// A screenshot the phone may save.
+struct Shared {
+    name: String,
+    path: PathBuf,
+}
+
+/// What the phone may save: what was chosen in ScreenVault, nothing else.
+static SHARED: Mutex<Vec<Shared>> = Mutex::new(Vec::new());
+
+/// Opens the page to send screenshots from the phone, or says where it is if it is open already.
 pub fn start(app: &AppHandle) -> Result<Session> {
+    SHARED.lock().unwrap().clear();
+    open(app)
+}
+
+/// Opens the page with `ids` ready to be saved on the phone. Screenshots in the vault are not offered.
+pub fn share(app: &AppHandle, ids: &[i64]) -> Result<Session> {
+    let vault = app.state::<Vault>();
+    let mut shared = Vec::new();
+    for &id in ids {
+        // Only what is in the library: the vault keeps its screenshots elsewhere.
+        if let Ok((path, _)) = screenvault_core::library::locate(&vault.db, id) {
+            if path.is_file() {
+                let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                shared.push(Shared { name, path });
+            }
+        }
+    }
+    if shared.is_empty() {
+        return Err(Error::Invalid("These screenshots are no longer on this computer.".into()));
+    }
+    *SHARED.lock().unwrap() = shared;
+    open(app)
+}
+
+fn open(app: &AppHandle) -> Result<Session> {
     let mut running = RUNNING.lock().unwrap();
     if let Some(r) = running.as_ref() {
         return Ok(r.session.clone());
@@ -77,6 +113,7 @@ pub fn stop() {
     if let Some(r) = RUNNING.lock().unwrap().take() {
         r.stop.store(true, Relaxed);
     }
+    SHARED.lock().unwrap().clear();
 }
 
 /// The address of this computer on the network that leads outside, usually the Wi-Fi. Nothing is sent:
@@ -199,8 +236,65 @@ fn answer(app: &AppHandle, mut stream: TcpStream, root: &str, used: &Mutex<Insta
                 Err(e) => reply(&mut stream, "400 Bad Request", "application/json", json(&e.to_string()).as_bytes()),
             }
         }
+        ("GET", p) if p == format!("{root}/list") => {
+            *used.lock().unwrap() = Instant::now();
+            let list: Vec<_> = SHARED
+                .lock()
+                .unwrap()
+                .iter()
+                .enumerate()
+                .map(|(n, s)| serde_json::json!({ "n": n, "name": s.name, "video": kind_of(&s.path).starts_with("video/") }))
+                .collect();
+            reply(&mut stream, "200 OK", "application/json", serde_json::Value::from(list).to_string().as_bytes())
+        }
+        ("GET", p) if p.starts_with(&format!("{root}/file/")) => {
+            *used.lock().unwrap() = Instant::now();
+            let n: Option<usize> = p[root.len() + 6..].parse().ok();
+            let found = n.and_then(|n| SHARED.lock().unwrap().get(n).map(|s| (s.name.clone(), s.path.clone())));
+            let Some((name, path)) = found else { return reply(&mut stream, "404 Not Found", "text/plain", b"Not found") };
+            let saving = request.path.ends_with("?save");
+            send_file(&mut stream, &path, &name, saving)?;
+            if saving {
+                let _ = app.emit("phone-saved", &name);
+            }
+            Ok(())
+        }
         _ => reply(&mut stream, "404 Not Found", "text/plain", b"Not found"),
     }
+}
+
+/// What a file is, for the phone's browser, from its first bytes.
+fn kind_of(path: &Path) -> &'static str {
+    let mut head = [0u8; 64];
+    let n = std::fs::File::open(path).and_then(|mut f| f.read(&mut head)).unwrap_or(0);
+    match imaging::sniff(&head[..n]) {
+        Some("png") => "image/png",
+        Some("jpg") => "image/jpeg",
+        Some("gif") => "image/gif",
+        Some("webp") => "image/webp",
+        Some("bmp") => "image/bmp",
+        Some("tiff") => "image/tiff",
+        Some("mp4") => "video/mp4",
+        Some("pdf") => "application/pdf",
+        _ => "application/octet-stream",
+    }
+}
+
+/// Sends a file as it is, without reading it all into memory. `saving` asks the phone to keep it.
+fn send_file(stream: &mut TcpStream, path: &Path, name: &str, saving: bool) -> std::io::Result<()> {
+    let mut file = std::fs::File::open(path)?;
+    let length = file.metadata()?.len();
+    // The name as it is for the browsers that understand it, and plain for the others.
+    let plain: String = name.chars().map(|c| if c.is_ascii_graphic() && !"\"%;".contains(c) || c == ' ' { c } else { '_' }).collect();
+    let encoded: String = name.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
+    let disposition = if saving { "attachment" } else { "inline" };
+    let head = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {length}\r\nContent-Disposition: {disposition}; filename=\"{plain}\"; filename*=UTF-8''{encoded}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n",
+        kind_of(path)
+    );
+    stream.write_all(head.as_bytes())?;
+    std::io::copy(&mut file, stream)?;
+    stream.flush()
 }
 
 /// Keeps a picture the phone sent, as an import into the library.
@@ -269,6 +363,8 @@ fn page() -> String {
         "done": say("Done. You can send more, or close this page."),
         "failed": say("Could not be sent"),
         "gone": say("ScreenVault has closed this page. Scan the code again."),
+        "save": say("Save"),
+        "saved": say("Saved"),
     });
     format!(
         r#"<!doctype html>
@@ -288,10 +384,23 @@ fn page() -> String {
   li {{ padding: 10px 2px; border-bottom: 1px solid #23262d; overflow-wrap: anywhere; }}
   li.ok {{ color: #4cd18a; }} li.bad {{ color: #ff6b6b; }}
   #done {{ margin-top: 18px; }}
+  #shared[hidden] {{ display: none; }}
+  #shared {{ margin-bottom: 34px; }}
+  .grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }}
+  figure {{ margin: 0; background: #16181c; border: 1px solid #23262d; border-radius: 14px; overflow: hidden; }}
+  figure img, figure video {{ display: block; width: 100%; height: 150px; object-fit: cover; background: #000; }}
+  figcaption {{ padding: 8px 10px 10px; font-size: 13px; color: #9a9fab; overflow-wrap: anywhere; }}
+  figure a {{ display: block; margin-top: 8px; text-align: center; padding: 9px; border-radius: 10px; background: #7c8cff; color: #0c0d10; font-weight: 650; text-decoration: none; }}
+  figure a.done {{ background: #23262d; color: #4cd18a; }}
 </style>
 </head>
 <body>
 <main>
+  <section id="shared" hidden>
+    <h1>{from_title}</h1>
+    <p>{from_intro}</p>
+    <div class="grid" id="grid"></div>
+  </section>
   <h1>{title}</h1>
   <p>{intro}</p>
   <label>{choose}<input id="files" type="file" accept="image/*" multiple hidden></label>
@@ -300,6 +409,40 @@ fn page() -> String {
 </main>
 <script>
 const words = {words};
+const base = location.pathname.replace(/\/$/, "");
+let shown = "";
+// What ScreenVault offers, kept up to date while the page is open.
+async function refresh() {{
+  try {{
+    const r = await fetch(base + "/list");
+    if (!r.ok) return;
+    const items = await r.json();
+    const now = JSON.stringify(items);
+    if (now === shown) return;
+    shown = now;
+    const grid = document.getElementById("grid");
+    grid.replaceChildren();
+    for (const item of items) {{
+      const figure = document.createElement("figure");
+      const media = document.createElement(item.video ? "video" : "img");
+      media.src = base + "/file/" + item.n;
+      if (item.video) {{ media.controls = true; media.preload = "metadata"; }} else {{ media.alt = item.name; media.loading = "lazy"; }}
+      const caption = document.createElement("figcaption");
+      caption.textContent = item.name;
+      const save = document.createElement("a");
+      save.href = base + "/file/" + item.n + "?save";
+      save.download = item.name;
+      save.textContent = words.save;
+      save.addEventListener("click", () => {{ save.textContent = "✓ " + words.saved; save.className = "done"; }});
+      caption.append(save);
+      figure.append(media, caption);
+      grid.append(figure);
+    }}
+    document.getElementById("shared").hidden = items.length === 0;
+  }} catch {{}}
+}}
+refresh();
+setInterval(refresh, 4000);
 const list = document.getElementById("list"), done = document.getElementById("done");
 document.getElementById("files").addEventListener("change", async (e) => {{
   done.textContent = "";
@@ -308,7 +451,7 @@ document.getElementById("files").addEventListener("change", async (e) => {{
     li.textContent = file.name + " …";
     list.prepend(li);
     try {{
-      const r = await fetch(location.pathname.replace(/\/$/, "") + "/send", {{ method: "POST", headers: {{ "X-Name": encodeURIComponent(file.name) }}, body: file }});
+      const r = await fetch(base + "/send", {{ method: "POST", headers: {{ "X-Name": encodeURIComponent(file.name) }}, body: file }});
       const answer = await r.json().catch(() => ({{}}));
       if (!r.ok) throw new Error(r.status === 404 ? words.gone : answer.error || r.status);
       li.textContent = "✓ " + words.sent + ": " + (answer.name || file.name);
@@ -326,6 +469,8 @@ document.getElementById("files").addEventListener("change", async (e) => {{
 </html>"#,
         lang = if screenvault_core::i18n::is_french() { "fr" } else { "en" },
         title = html("Send to ScreenVault"),
+        from_title = html("From your computer"),
+        from_intro = html("Tap Save under a screenshot to keep it on this phone. On an iPhone you can also touch and hold a picture, then tap Save to Photos."),
         intro = html("Pick screenshots on this phone. They go straight to your computer over your Wi-Fi, and nowhere else."),
         choose = html("Choose screenshots"),
         words = words,

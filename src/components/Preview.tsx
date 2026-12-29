@@ -36,6 +36,7 @@ interface Props {
   /** Absent for what has no table to copy. */
   onTable?: () => void;
   onVault: () => void;
+  onPhone: () => void;
   /** Absent for what cannot be trimmed. */
   onTrim?: () => void;
   onLabelsChanged: () => void;
@@ -56,7 +57,7 @@ export async function copySmaller(id: number) {
   else toast("Smaller copy copied", { detail: `${bytes(r.bytes)} instead of ${bytes(r.before)}, ${r.width} × ${r.height}. Paste it into a chat or an e-mail.` });
 }
 
-export function Preview({ item, labels, onClose, onStep, onZoom, onDelete, onRename, onFavorite, onDraw, onTable, onVault, onTrim, onLabelsChanged }: Props) {
+export function Preview({ item, labels, onClose, onStep, onZoom, onDelete, onRename, onFavorite, onDraw, onTable, onVault, onPhone, onTrim, onLabelsChanged }: Props) {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [failed, setFailed] = useState(false);
   const id = item.id;
@@ -125,6 +126,10 @@ export function Preview({ item, labels, onClose, onStep, onZoom, onDelete, onRen
                   Trim…
                 </button>
               )}
+              <button disabled={!d?.fileExists} onClick={() => (close(), onPhone())}>
+                <Icon name="phone" size={16} />
+                Send to your phone
+              </button>
               <button disabled={!d?.fileExists} onClick={() => (close(), onVault())}>
                 <Icon name="lock" size={16} />
                 Move to the vault

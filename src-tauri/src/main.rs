@@ -3,6 +3,7 @@
 
 mod address;
 mod capture;
+mod clicks;
 mod commands;
 mod editor;
 mod media;
@@ -548,6 +549,7 @@ fn main() {
             commands::gif_length,
             commands::link_spots,
             commands::phone_start,
+            commands::phone_share,
             commands::phone_stop,
             commands::reveal,
             commands::open_file,

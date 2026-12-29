@@ -400,6 +400,8 @@ fn record_area(
         quality: settings.video_quality,
         sound: settings.record_sound,
         pointer: settings.record_pointer,
+        clicks: settings.record_clicks,
+        keys: settings.record_keys,
     };
     let clock = |s: u64| format!("{}:{:02}", s / 60, s % 60);
     let limit = if gif { record::GIF_LIMIT } else { record::VIDEO_LIMIT }.as_secs();

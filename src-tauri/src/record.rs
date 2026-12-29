@@ -1,6 +1,7 @@
 //! Recording a part of the screen as a video or GIF.
 
 use crate::snip::screen::{Pointer, Screen};
+use crate::clicks::Watcher;
 use crate::snip::{sound, Canvas, HudButton, Rect};
 use screenvault_core::animation::GifWriter;
 use screenvault_core::settings::VideoQuality;
@@ -29,6 +30,10 @@ pub struct Options {
     pub quality: VideoQuality,
     pub sound: bool,
     pub pointer: bool,
+    /// Rings where the mouse clicks.
+    pub clicks: bool,
+    /// Keyboard shortcuts, never what is typed.
+    pub keys: bool,
 }
 
 enum Part {
@@ -52,12 +57,14 @@ struct Composer {
     canvas: Canvas,
     /// Present if the recording is smaller than the area.
     small: Option<Canvas>,
+    marks: Watcher,
 }
 
 impl Composer {
     fn compose(&mut self, pixels: &[u32], pointer: Pointer, mut buffer: Vec<u32>) -> Vec<u32> {
         self.canvas.pixels_mut().copy_from_slice(pixels);
         pointer.draw(&self.canvas, &self.area);
+        self.marks.draw(&mut self.canvas, &self.area, Instant::now());
         let source = match &self.small {
             Some(small) => {
                 self.canvas.shrink_to(small);
@@ -92,6 +99,7 @@ pub fn record(options: &Options, file: &Path, buttons: &Receiver<HudButton>, tic
         area,
         canvas: Canvas::new(area.width(), area.height()).map_err(failed)?,
         small: if scaled { Some(Canvas::new(w, h).map_err(failed)?) } else { None },
+        marks: Watcher::start(options.clicks, options.keys, crate::snip::scale_at((area.left + area.width() / 2, area.top + area.height() / 2))),
     };
 
     let (parts, inbox) = sync_channel::<Part>(6);
@@ -130,6 +138,7 @@ pub fn record(options: &Options, file: &Path, buttons: &Receiver<HudButton>, tic
             unsent |= current != pointer;
             pointer = current;
         }
+        unsent |= composer.marks.moving(); // a ring growing, a shortcut fading
         if unsent || now >= sent_at + HEARTBEAT {
             let picture = composer.compose(screen.pixels(), pointer, spare.try_recv().unwrap_or_default());
             match parts.try_send(Part::Picture(picture, now.as_millis() as u64)) {
@@ -217,6 +226,31 @@ fn encode(path: &Path, f: Format, inbox: Receiver<Part>, recycle: SyncSender<Vec
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clicks_and_shortcuts_are_in_the_pictures() {
+        let area = Rect::new(100, 100, 400, 300);
+        let mut composer = Composer {
+            area,
+            canvas: Canvas::new(400, 300).unwrap(),
+            small: None,
+            marks: Watcher::start(false, false, 1.0),
+        };
+        assert!(!composer.marks.moving());
+        let black = vec![0u32; 400 * 300];
+        let plain = composer.compose(&black, Pointer::default(), Vec::new());
+        assert!(plain.iter().all(|&p| p == 0));
+        composer.marks.pretend((300, 200), "Ctrl + C");
+        assert!(composer.marks.moving());
+        let shown = composer.compose(&black, Pointer::default(), Vec::new());
+        // The ring is around the click, in the area's own coordinates: (200, 100).
+        let edge = shown[100 * 400 + 200 + 14];
+        assert!(edge >> 16 & 255 > 200 && edge >> 8 & 255 > 150 && edge & 255 < 60, "yellow: {edge:06x}");
+        // The shortcut, white letters on a dark pill, at the bottom in the middle.
+        let bottom: Vec<u32> = (230..290).flat_map(|y| (150..250).map(move |x| (x, y))).map(|(x, y)| shown[y * 400 + x]).collect();
+        assert!(bottom.contains(&0xffffff), "white text");
+        assert!(bottom.iter().any(|&p| p != 0 && p != 0xffffff), "dark pill");
+    }
 
     #[test]
     fn recordings_fit_what_players_can_show() {

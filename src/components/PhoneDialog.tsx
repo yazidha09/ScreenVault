@@ -34,9 +34,10 @@ function Step({ n, done, title, children }: { n: number; done: boolean; title: s
 
 /**
  * Screenshots from a phone, over the home network: the phone scans the code and sends pictures from its
- * browser. The page exists while this window is open. The steps tick themselves off as they happen.
+ * browser. With `send`, the other way: the phone can save those screenshots. The page exists while this window
+ * is open. The steps tick themselves off as they happen.
  */
-export function PhoneDialog({ onClose }: { onClose: () => void }) {
+export function PhoneDialog({ send, onClose }: { send?: number[]; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
@@ -44,15 +45,20 @@ export function PhoneDialog({ onClose }: { onClose: () => void }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
   const [received, setReceived] = useState<string[]>([]);
+  const [saved, setSaved] = useState<string[]>([]);
 
   useEffect(() => {
     ref.current?.showModal();
-    api.phoneStart().then(setSession, (e) => setProblem(String(e)));
+    (send ? api.phoneShare(send) : api.phoneStart()).then(setSession, (e) => setProblem(String(e)));
     const subscriptions = [
       listen("phone-opened", () => setConnected(true)),
       listen<string>("phone-received", (e) => {
         setConnected(true);
         setReceived((r) => [e.payload, ...r]);
+      }),
+      listen<string>("phone-saved", (e) => {
+        setConnected(true);
+        setSaved((r) => (r.includes(e.payload) ? r : [e.payload, ...r]));
       }),
       listen("phone-stopped", () => {
         toast("The page for the phone closed after 15 minutes without use");
@@ -79,7 +85,7 @@ export function PhoneDialog({ onClose }: { onClose: () => void }) {
           <Icon name="phone" size={20} />
         </span>
         <div>
-          <h2>Get screenshots from your phone</h2>
+          <h2>{send ? "Send to your phone" : "Get screenshots from your phone"}</h2>
           <p>No app and no account: your phone's camera and browser are enough, and nothing goes through the internet.</p>
         </div>
       </header>
@@ -100,12 +106,26 @@ export function PhoneDialog({ onClose }: { onClose: () => void }) {
           <Step n={2} done={connected} title={connected ? "Your phone is connected" : "Scan the code"}>
             {connected ? "The page is open on your phone." : "Open the phone's camera, point it at the code, and tap the link that appears."}
           </Step>
-          <Step n={3} done={received.length > 0} title="Choose screenshots">
-            On the page, tap Choose screenshots and pick as many as you like.
-          </Step>
-          <Step n={4} done={received.length > 0} title={received.length ? `${plural(received.length, "screenshot")} received` : "They arrive here"}>
-            {received.length ? received.slice(0, 3).join(", ") + (received.length > 3 ? "…" : "") : "Straight into your library, ready to search."}
-          </Step>
+          {send ? (
+            <Step
+              n={3}
+              done={saved.length > 0}
+              title={saved.length ? `${plural(saved.length, "screenshot")} saved on your phone` : `Save them (${plural(send.length, "screenshot")})`}
+            >
+              {saved.length
+                ? saved.slice(0, 3).join(", ") + (saved.length > 3 ? "…" : "")
+                : "Tap Save under each one. On an iPhone, touch and hold a picture, then tap Save to Photos."}
+            </Step>
+          ) : (
+            <>
+              <Step n={3} done={received.length > 0} title="Choose screenshots">
+                On the page, tap Choose screenshots and pick as many as you like.
+              </Step>
+              <Step n={4} done={received.length > 0} title={received.length ? `${plural(received.length, "screenshot")} received` : "They arrive here"}>
+                {received.length ? received.slice(0, 3).join(", ") + (received.length > 3 ? "…" : "") : "Straight into your library, ready to search."}
+              </Step>
+            </>
+          )}
         </ol>
       </div>
       <details className="trouble">

@@ -940,6 +940,12 @@ pub async fn phone_start(app: AppHandle) -> Result<crate::phone::Session> {
     run(app, |app, _| crate::phone::start(app)).await
 }
 
+/// The same page, with screenshots ready to be saved on the phone.
+#[tauri::command]
+pub async fn phone_share(app: AppHandle, ids: Vec<i64>) -> Result<crate::phone::Session> {
+    run(app, move |app, _| crate::phone::share(app, &ids)).await
+}
+
 #[tauri::command]
 pub fn phone_stop() {
     crate::phone::stop();

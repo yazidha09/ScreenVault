@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.2
+
+- Laser pointer in drawing mode (L): lines that fade away by themselves a second later, for pointing at things on a
+  call or in a recording.
+- Zoom in drawing mode (Z): the screen around the pointer, larger. Move the pointer to look around, use the wheel to
+  zoom in or out, click or press Z to go back. S takes a screenshot of the zoomed view.
+- Send to your phone: select screenshots, then More, Send to your phone (or the menu of one screenshot). Scan the code,
+  and the phone shows them with a Save button, over your Wi-Fi only, like the other way round.
+- Recordings show clicks (a ring where you click) and keyboard shortcuts (such as Ctrl + C, at the bottom). Only
+  shortcuts appear, never what you type. Both are in the recording only, not on your screen, and can be turned off in
+  Settings, Screen recording.
+- Hide private info no longer misses a line that only another language on your PC can read, such as the card
+  number on a receipt.
+
 ## 0.9.1
 
 - Draw on the screen, live: press Alt+Shift+W (or pick "Draw on the screen" under Capture, or in the tray menu) and

@@ -242,6 +242,18 @@ function General({ hook, s }: TabProps) {
           on={s.recordPointer}
           set={(v) => save({ recordPointer: v })}
         />
+        <Toggle
+          name="Show clicks"
+          hint="A ring where the mouse clicks: yellow for the left button, blue for the right. Only in the recording, not on your screen."
+          on={s.recordClicks}
+          set={(v) => save({ recordClicks: v })}
+        />
+        <Toggle
+          name="Show keyboard shortcuts"
+          hint="Such as Ctrl + C or Enter, at the bottom of the recording. What you type is never shown, so passwords stay hidden."
+          on={s.recordKeys}
+          set={(v) => save({ recordKeys: v })}
+        />
       </Group>
       <Group title="Automatic import">
         <p className="hint">New images in these folders are added to the library by themselves.</p>

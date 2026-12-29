@@ -3,7 +3,7 @@
 **Your screenshots stay on your computer.** ScreenVault has no account, no server, no tracking and no ads. I, the maker,
 cannot see your pictures, what you search for, or that you use ScreenVault at all.
 
-*Applies to ScreenVault 0.9.1. Last changed on 29 December 2026.*
+*Applies to ScreenVault 0.9.2. Last changed on 29 December 2026.*
 
 ## What is kept, and where
 
@@ -61,16 +61,22 @@ Without internet, everything else works as usual.
 ScreenVault reads the address in its address bar once, the way screen readers do, and keeps it with the screenshot for
 the Go there button. Nothing else of the browser is read. Settings, Capture, "Remember the web page" turns this off.
 
-**Screenshots from your phone.** While the "From your phone" window is open, ScreenVault answers on your home network
-at an address with a random secret in it, the one in the QR code. Only pictures sent there are taken, and only into
-your library. Nothing passes through the internet. The page closes with the window, or after 15 minutes without use.
-Your network carries the pictures as it carries everything else on it, so use it on a network you trust.
+**Screenshots from and to your phone.** While the "From your phone" or "Send to your phone" window is open,
+ScreenVault answers on your home network at an address with a random secret in it, the one in the QR code. Only
+pictures sent there are taken, and only into your library. The page offers only the screenshots you chose to send,
+never others, and never anything in the vault. Nothing passes through the internet. The page closes with the window,
+or after 15 minutes without use. Your network carries the pictures as it carries everything else on it, so use it on a
+network you trust.
 
 ## What it does not do
 
 - It does not watch what you type or copy. The clipboard is read only when you press Paste, or when you use the Windows
   snipping tool through ScreenVault.
-- One exception, when Print Screen is ScreenVault's key and a window that runs as administrator is in front: Windows
+- One exception, only while a screen recording runs with "Show keyboard shortcuts" on: ScreenVault looks at which keys
+  are held to draw shortcuts such as Ctrl + C into the video. Letters, digits and signs typed on their own are ignored,
+  so what you type never appears, and nothing is kept apart from what the video shows. Settings, Screen recording
+  turns it off.
+- Another exception, when Print Screen is ScreenVault's key and a window that runs as administrator is in front: Windows
   then copies the screen to the clipboard instead of telling ScreenVault about the key. ScreenVault checks only whether
   the clipboard holds a picture the size of the screen that no program put there, never what it shows, and then opens
   its capture screen.
