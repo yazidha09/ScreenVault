@@ -8,7 +8,7 @@
 
 Fast, free and private, for Windows. No account, nothing is uploaded.
 
-### [⬇ Download for Windows](https://github.com/yazidha09/ScreenVault/releases/latest)
+[![Download for Windows](https://img.shields.io/badge/%E2%AC%87_Download_for_Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/yazidha09/ScreenVault/releases/latest)&nbsp;&nbsp;[![Visit the website](https://img.shields.io/badge/%F0%9F%8C%90_Visit_the_website-7c8cff?style=for-the-badge)](https://yazidha09.github.io/ScreenVault/)
 
 [![Downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fyazidha09%2FScreenVault%2Fbadges%2Fdownloads.json)](https://github.com/yazidha09/ScreenVault/releases)
 
