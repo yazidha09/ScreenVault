@@ -10,6 +10,8 @@ use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 const BORDER: f32 = 3.0;
+/// Room for the microphone, at 96 dpi.
+const MIC: f32 = 20.0;
 /// The longest text that is shown; the panel keeps its size while the text changes.
 const LONGEST: &str = "Recording 29:59 of 30:00";
 
@@ -21,6 +23,8 @@ pub struct Hud {
     pub accent: u32,
     /// A border around the area. Left out where it would be in the way or follows something else.
     pub border: bool,
+    /// A microphone beside the text: it may be hearing you.
+    pub microphone: bool,
 }
 
 pub struct HudView {
@@ -46,7 +50,7 @@ impl HudView {
         let fonts = (Font::new(px(13.5), true), Font::new(px(13.0), true));
         let probe = Canvas::new(1, 1)?;
         let mut buttons = Vec::new();
-        let mut x = px(50.0) + probe.text_width(LONGEST, &fonts.0);
+        let mut x = px(50.0) + probe.text_width(LONGEST, &fonts.0) + if hud.microphone { px(MIC) } else { 0 };
         for (id, name) in &hud.buttons {
             let width = probe.text_width(name, &fonts.1) + px(26.0);
             buttons.push((*id, Rect::new(x, px(8.0), width, px(30.0))));
@@ -119,7 +123,12 @@ impl HudView {
         c.fill(&c.bounds(), 0x1d2025);
         let dot = px(9.0);
         c.disc(&Rect::new(px(16.0), (c.height - dot) / 2, dot, dot), if self.saving { 0x9a9fab } else { 0xff5a5a });
-        let text = Rect { left: px(34.0), top: 0, right: c.width, bottom: c.height };
+        let mut left = px(34.0);
+        if self.hud.microphone && !self.saving {
+            microphone(c, (left + px(6.0), c.height / 2), self.scale, 0xe8e9ec);
+            left += px(MIC);
+        }
+        let text = Rect { left, top: 0, right: c.width, bottom: c.height };
         c.text(&self.hud.text, &text, &self.fonts.0, 0xe8e9ec, DT_VCENTER | DT_SINGLELINE);
         for ((id, area), (_, name)) in self.buttons.iter().zip(&self.hud.buttons) {
             let main = *id == HudButton::Done;
@@ -136,6 +145,33 @@ impl HudView {
     }
 }
 
+/// A small microphone centred on `center`: a rounded head in a cup, on a stand.
+fn microphone(c: &Canvas, (cx, cy): (i32, i32), scale: f32, rgb: u32) {
+    let px = |v: f32| (v * scale).round() as i32;
+    // SAFETY: the pen is selected, used, put back and deleted within this call; stock objects need no cleanup.
+    unsafe {
+        let head = Rect { left: cx - px(3.0), top: cy - px(8.0), right: cx + px(3.0), bottom: cy + px(3.0) };
+        let brush = SelectObject(c.dc, GetStockObject(DC_BRUSH));
+        let pen = SelectObject(c.dc, GetStockObject(DC_PEN));
+        SetDCBrushColor(c.dc, super::gdi::color(rgb));
+        SetDCPenColor(c.dc, super::gdi::color(rgb));
+        let round = px(6.0);
+        let _ = RoundRect(c.dc, head.left, head.top, head.right, head.bottom, round, round);
+        SelectObject(c.dc, brush);
+        SelectObject(c.dc, pen);
+        // The cup: the lower half of a circle around the head.
+        let thick = CreatePen(PS_SOLID, px(1.6).max(1), super::gdi::color(rgb));
+        let before = SelectObject(c.dc, thick.into());
+        let (r, y) = (px(5.5), cy - px(2.0));
+        let _ = Arc(c.dc, cx - r, y - r, cx + r, y + r, cx - r, y, cx + r, y);
+        SelectObject(c.dc, before);
+        let _ = DeleteObject(thick.into());
+    }
+    let stand = px(1.6).max(1);
+    c.fill(&Rect { left: cx - stand / 2, right: cx - stand / 2 + stand, top: cy + px(3.5), bottom: cy + px(7.0) }, rgb);
+    c.fill(&Rect { left: cx - px(3.5), right: cx + px(3.5), top: cy + px(7.0) - stand, bottom: cy + px(7.0) }, rgb);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -149,13 +185,15 @@ mod tests {
                 buttons: vec![(HudButton::Done, "Stop and save"), (HudButton::Cancel, "Discard")],
                 accent: 0x7c8cff,
                 border: true,
+                microphone: scale > 1.5,
             };
             // Without windows only the drawing happens.
             let view = HudView::show(hud, HWND::default(), HWND::default(), &Rect::new(0, 0, 1920, 1080), scale).unwrap();
             let canvas = view.canvas();
             let first = view.buttons[0].1;
-            for text in [LONGEST, "Scrolling: 30000 px", "Making it smaller: 100%"] {
-                let end = (34.0 * scale) as i32 + canvas.text_width(text, &view.fonts.0);
+            for text in [LONGEST, "Scrolling: 30000 px", "Making it smaller: 100%", "Step guide: 30 steps"] {
+                let start = if view.hud.microphone { 34.0 + MIC } else { 34.0 };
+                let end = (start * scale) as i32 + canvas.text_width(text, &view.fonts.0);
                 assert!(end <= first.left, "{text} at {scale}: {end} > {}", first.left);
             }
             assert!(view.buttons.iter().all(|b| b.1.intersect(&canvas.bounds()) == b.1));
@@ -176,6 +214,36 @@ mod tests {
                 out.extend(canvas.pixels().iter().flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8]));
                 std::fs::write(file, out).unwrap();
             }
+        }
+    }
+
+    #[test]
+    fn the_microphone_shows_while_it_may_hear_you() {
+        let make = |microphone| {
+            let hud = Hud {
+                area: Rect::new(100, 100, 400, 300),
+                text: "Recording 0:05".into(),
+                buttons: vec![(HudButton::Done, "Stop and save"), (HudButton::Cancel, "Discard")],
+                accent: 0x7c8cff,
+                border: true,
+                microphone,
+            };
+            HudView::show(hud, HWND::default(), HWND::default(), &Rect::new(0, 0, 1920, 1080), 1.25).unwrap()
+        };
+        let light = |view: &HudView| {
+            let c = view.canvas();
+            // Between the red dot and where the text begins with a microphone.
+            (44..62).flat_map(|x| (8..50).map(move |y| (x, y))).filter(|&p| c.pixel(p) & 0xffffff == 0xe8e9ec).count()
+        };
+        let (with, without) = (make(true), make(false));
+        assert!(light(&with) > 20, "a microphone: {}", light(&with));
+        assert!(without.canvas().width < with.canvas().width, "room is made for it");
+        // To look at: SCREENVAULT_DUMP_MIC=mic.ppm
+        if let Ok(file) = std::env::var("SCREENVAULT_DUMP_MIC") {
+            let c = with.canvas();
+            let mut out = format!("P6 {} {} 255\n", c.width, c.height).into_bytes();
+            out.extend(c.pixels().iter().flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8]));
+            std::fs::write(file, out).unwrap();
         }
     }
 }

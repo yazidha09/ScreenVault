@@ -74,6 +74,8 @@ impl Mode {
 pub enum HudButton {
     Done,
     Cancel,
+    /// Takes back the last step of a step guide.
+    Undo,
 }
 
 /// The window a picture shows.
@@ -1003,6 +1005,7 @@ extern "system" fn panel_proc(window: HWND, msg: u32, w: WPARAM, l: LPARAM) -> L
                 match button {
                     HudButton::Done => s.hud_saving(None),
                     HudButton::Cancel => s.hide_hud(),
+                    HudButton::Undo => {}
                 }
             });
             if handled.is_none() {
@@ -1168,7 +1171,7 @@ mod tests {
         let snipper = Snipper::start(|_| {}, || {}).unwrap();
         let (clicks, pressed) = channel();
         let buttons = vec![(HudButton::Done, "Stop and save"), (HudButton::Cancel, "Discard")];
-        snipper.show_hud(Hud { area: Rect::new(60, 60, 200, 120), text: "Test".into(), buttons, accent: 0x7c8cff, border: true }, clicks);
+        snipper.show_hud(Hud { area: Rect::new(60, 60, 200, 120), text: "Test".into(), buttons, accent: 0x7c8cff, border: true, microphone: false }, clicks);
         let panel = own_window("ScreenVaultPanel");
         let calm = |what: &str| {
             let start = Instant::now();

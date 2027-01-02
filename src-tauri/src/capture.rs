@@ -246,7 +246,9 @@ fn make_guide(app: &AppHandle, busy: Busy, from_window: bool) -> Result<()> {
     let accent = accent(&vault.pipeline.settings());
     let screen = snip::screen_under_pointer();
     let text = crate::steps::progress(0);
-    let taken = session(app, screen, text, "Save guide", false, Some(busy), |buttons, snipper| {
+    let buttons = vec![(HudButton::Done, "Save guide"), (HudButton::Undo, "Undo step"), (HudButton::Cancel, "Discard")];
+    let hud = Hud { area: screen, text, buttons, accent: 0, border: false, microphone: false };
+    let taken = session(app, hud, Some(busy), |buttons, snipper| {
         Ok(crate::steps::record(buttons, &|n| snipper.set_hud_text(crate::steps::progress(n))))
     })?;
     let Some(steps) = taken.filter(|s| !s.is_empty()) else { return Ok(()) };
@@ -422,10 +424,7 @@ fn announce(
 /// Runs something that takes a while on the living screen, with a border and a panel around it.
 fn session<T>(
     app: &AppHandle,
-    area: Rect,
-    text: String,
-    done: &'static str,
-    border: bool,
+    mut hud: Hud,
     busy: Option<Busy>,
     work: impl FnOnce(&std::sync::mpsc::Receiver<HudButton>, &snip::Snipper) -> Result<T>,
 ) -> Result<T> {
@@ -444,9 +443,8 @@ fn session<T>(
     let (clicks, buttons) = channel();
     *vault.session.lock().unwrap() = Some(clicks.clone());
     let _ended = Ended(&vault, snipper, busy);
-    let buttons_shown = vec![(HudButton::Done, done), (HudButton::Cancel, "Discard")];
-    let accent = accent(&vault.pipeline.settings());
-    snipper.show_hud(Hud { area, text, buttons: buttons_shown, accent, border }, clicks);
+    hud.accent = accent(&vault.pipeline.settings());
+    snipper.show_hud(hud, clicks);
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(&buttons, snipper)))
         .unwrap_or_else(|_| Err(Error::Invalid("Something went wrong while recording.".into())))
 }
@@ -458,7 +456,9 @@ fn scroll_through(
     from_window: bool,
     busy: Option<Busy>,
 ) -> Result<()> {
-    let long = session(app, area, "Scrolling".into(), "Done", true, busy, |buttons, snipper| {
+    let buttons = vec![(HudButton::Done, "Done"), (HudButton::Cancel, "Discard")];
+    let hud = Hud { area, text: "Scrolling".into(), buttons, accent: 0, border: true, microphone: false };
+    let long = session(app, hud, busy, |buttons, snipper| {
         scroll::capture(area, buttons, &|height| snipper.set_hud_text(format!("Scrolling: {height} px")))
     })?;
     let Some(long) = long else { return Ok(()) };
@@ -496,7 +496,11 @@ fn record_area(
     };
     let clock = |s: u64| format!("{}:{:02}", s / 60, s % 60);
     let limit = if gif { record::GIF_LIMIT } else { record::VIDEO_LIMIT }.as_secs();
-    let recorded = session(app, area, "Recording".into(), "Stop and save", follow.is_none(), busy, |buttons, snipper| {
+    let buttons = vec![(HudButton::Done, "Stop and save"), (HudButton::Cancel, "Discard")];
+    // The microphone is shown while it may hear you, so that it never does so unnoticed.
+    let microphone = settings.record_microphone && !gif;
+    let hud = Hud { area, text: "Recording".into(), buttons, accent: 0, border: follow.is_none(), microphone };
+    let recorded = session(app, hud, busy, |buttons, snipper| {
         let recorded = record::record(&options, &file, buttons, &|seconds| {
             // The limit is mentioned once it matters.
             let left = limit.saturating_sub(seconds);

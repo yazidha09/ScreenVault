@@ -51,7 +51,7 @@ pub fn capture(area: Rect, buttons: &Receiver<HudButton>, tick: &dyn Fn(usize)) 
         match pressed(buttons) {
             Some(HudButton::Done) => break true,
             Some(HudButton::Cancel) => break false,
-            None => {}
+            Some(HudButton::Undo) | None => {}
         }
         if !hand.wheel(notches) {
             // The user has taken the mouse, perhaps to reach a button.

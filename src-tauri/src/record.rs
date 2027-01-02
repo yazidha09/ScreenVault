@@ -263,7 +263,7 @@ pub fn record(options: &Options, file: &Path, buttons: &Receiver<HudButton>, tic
         match buttons.recv_timeout((interval * round).saturating_sub(start.elapsed())) {
             Ok(HudButton::Done) => break true,
             Ok(HudButton::Cancel) | Err(RecvTimeoutError::Disconnected) => break false,
-            Err(RecvTimeoutError::Timeout) => {}
+            Ok(HudButton::Undo) | Err(RecvTimeoutError::Timeout) => {}
         }
     };
     let length = start.elapsed().as_millis() as u64;

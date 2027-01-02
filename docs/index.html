@@ -168,6 +168,28 @@ nav .links a:hover { color: var(--text); }
 /* ---------------------------------------------------------------- the rest, in cards */
 .more { padding: 120px 0; }
 .center { text-align: center; max-width: 760px; margin: 0 auto 64px; }
+.new .feature { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 52px; align-items: center; margin-bottom: 72px; }
+.new .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; margin-bottom: 72px; }
+.new .pair .feature { display: block; margin: 0; }
+.new .pair .feature .text { margin-top: 26px; }
+.clip { position: relative; aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden; background: #000; cursor: pointer;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .1), 0 40px 100px -40px rgba(0, 0, 0, .95), 0 0 100px -40px var(--accent); }
+.clip video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.new h3 { font-size: clamp(24px, 2.4vw, 32px); letter-spacing: -.02em; margin: 14px 0 12px; }
+.new .text p { color: var(--muted); font-size: 17px; }
+.new .keys { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 20px; color: var(--muted); font-size: 14px; }
+.new .keys span { display: inline-flex; align-items: center; gap: 7px; }
+.tag { display: inline-block; font: 600 12px/1 var(--mono); letter-spacing: .04em; text-transform: uppercase; padding: 7px 10px; border-radius: 999px;
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.voice { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 52px; align-items: center; padding: 40px; border-radius: 22px; background: var(--panel); border: 1px solid var(--line); }
+.voice > *, .new .feature > *, .new .pair > * { min-width: 0; }
+.hud { display: flex; align-items: center; gap: 12px; width: max-content; max-width: 100%; margin: 0 auto; padding: 10px 10px 10px 18px; border-radius: 10px; background: #1d2025;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .08), 0 30px 60px -20px #000; font: 700 16px/1 var(--sans); color: #e8e9ec; white-space: nowrap; }
+.hud .dot { width: 10px; height: 10px; border-radius: 50%; background: #ff5a5a; animation: rec 1.2s steps(1) infinite; }
+.hud svg { width: 18px; height: 18px; }
+.hud .time { min-width: 150px; }
+.hud b { padding: 10px 14px; background: #e8e9ec; color: #16181c; font-size: 14px; }
+.hud i { font-style: normal; padding: 10px 14px; background: #2b2f37; font-size: 14px; }
 .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .card { position: relative; padding: 26px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); overflow: hidden; transition: transform .4s var(--ease), border-color .3s; }
 .card:hover { transform: translateY(-4px); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
@@ -233,6 +255,9 @@ footer a:hover { color: var(--text); }
   .mark { white-space: normal; }
   nav .links { display: none; } nav .wrap > .btn { margin-left: auto; }
   .chapters { grid-template-columns: 1fr; }
+  .new .feature, .new .pair, .voice { grid-template-columns: 1fr; gap: 28px; }
+  .voice { padding: 26px; }
+  .hud .time { min-width: 0; }
   .stage { display: none; }
   .chapter { min-height: 0; opacity: 1; padding: 30px 0 46px; }
   .inline-wrap { display: block; }
@@ -240,6 +265,10 @@ footer a:hover { color: var(--text); }
   .cards { grid-template-columns: 1fr; }
   .ruler { grid-template-columns: 1fr; gap: 12px; }
   footer .links { margin-left: 0; }
+}
+@media (max-width: 520px) {
+  .hud { font-size: 14px; gap: 9px; padding-left: 14px; }
+  .hud i { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   [data-in] { opacity: 1; transform: none; transition: none; }
@@ -259,6 +288,7 @@ footer a:hover { color: var(--text); }
     <a class="brand" href="#top"><img src="assets/icon.png" alt="" width="28" height="28">ScreenVault</a>
     <div class="links">
       <a href="#reel">See it work</a>
+      <a href="#new">New</a>
       <a href="#more">Features</a>
       <a href="#private">Privacy</a>
       <a href="https://github.com/yazidha09/ScreenVault">GitHub</a>
@@ -343,6 +373,57 @@ footer a:hover { color: var(--text); }
               <video data-src="videos/themes.mp4" poster="videos/themes.webp" muted loop playsinline preload="none"></video>
             </div>
           </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================== new in 0.9.3 -->
+  <section class="new" id="new">
+    <div class="wrap">
+      <div class="center" data-in>
+        <span class="label">New in 0.9.3</span>
+        <h2 class="section-title" style="margin-top:18px">Show someone <span class="mark" data-mark="underline">how it is done</span>.</h2>
+        <p class="lead">Step guides, a timer, recordings that follow a window, and your voice. Recorded in the real app, like every clip here.</p>
+      </div>
+      <div class="feature" data-in>
+        <div class="clip"><video data-src="videos/steps.mp4" poster="videos/steps.webp" muted loop playsinline preload="none" aria-label="Recorded in ScreenVault: making a step guide by clicking through the app, then saving it"></video></div>
+        <div class="text">
+          <span class="tag">Step guide</span>
+          <h3>Every click becomes a step.</h3>
+          <p>Do the task once. Each click takes a screenshot, rings the spot with a number and writes what it was, such as <em>Click “Settings”</em>. You get one picture to send, or a PDF with a page for each step. Nothing you type is noted.</p>
+          <div class="keys"><span><kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>G</kbd> start, then again to save</span><span>A wrong click? Undo step</span></div>
+        </div>
+      </div>
+      <div class="pair">
+        <article class="feature" data-in>
+          <div class="clip"><video data-src="videos/timer.mp4" poster="videos/timer.webp" muted loop playsinline preload="none" aria-label="Recorded in ScreenVault: the timer counts down while a menu is opened, then the menu is captured"></video></div>
+          <div class="text">
+            <span class="tag">Timer</span>
+            <h3>Open the menu first.</h3>
+            <p>Press <kbd>D</kbd> on the capture screen. You get three seconds to open a menu or hover a button, then the capture screen opens with it still there.</p>
+          </div>
+        </article>
+        <article class="feature" data-in style="--d:.08s">
+          <div class="clip"><video data-src="videos/window.mp4" poster="videos/window.webp" muted loop playsinline preload="none" aria-label="Recorded in ScreenVault: a window is recorded while it is moved around the screen"></video></div>
+          <div class="text">
+            <span class="tag">Record a window</span>
+            <h3>It follows the window.</h3>
+            <p>Click a window instead of dragging an area. Move it, resize it, put something over it: the recording stays on it, smooth as ever.</p>
+          </div>
+        </article>
+      </div>
+      <div class="voice" data-in>
+        <div class="text">
+          <span class="tag">Microphone</span>
+          <h3>Your voice, when you want it.</h3>
+          <p>Talk over your recording for a tutorial. It stays off until you turn it on, and the panel shows a microphone whenever it can hear you.</p>
+        </div>
+        <div class="hud" aria-label="The recording panel, with the microphone sign">
+          <span class="dot"></span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>
+          <span class="time" id="hud-time">Recording 0:05</span>
+          <b>Stop and save</b><i>Discard</i>
         </div>
       </div>
     </div>
@@ -565,7 +646,7 @@ footer a:hover { color: var(--text); }
   // Every video is silent. Some browsers still refuse to start one by itself (power saving, their own settings):
   // its box then shows a play button, and a click anywhere on it plays or pauses.
   document.querySelectorAll(".inline-video").forEach((v) => { const w = document.createElement("div"); w.className = "inline-wrap"; v.before(w); w.append(v); });
-  const boxes = [...document.querySelectorAll(".hero-window, .screen, .inline-wrap")];
+  const boxes = [...document.querySelectorAll(".hero-window, .screen, .inline-wrap, .clip")];
   boxes.forEach((box) => {
     box.insertAdjacentHTML("beforeend", '<button class="playbtn" type="button" aria-label="Play the video"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></button>');
     box.addEventListener("click", () => {
@@ -577,7 +658,7 @@ footer a:hover { color: var(--text); }
   });
   function play(v, asked = false) {
     v.muted = true; v.defaultMuted = true; v.playsInline = true;
-    const box = v.closest(".hero-window, .screen, .inline-wrap");
+    const box = v.closest(".hero-window, .screen, .inline-wrap, .clip");
     const started = v.play();
     if (started) started.then(() => box?.classList.remove("blocked")).catch(() => { if (!asked || v.paused) box?.classList.add("blocked"); });
   }
@@ -587,7 +668,7 @@ footer a:hover { color: var(--text); }
   // The first touch or key also starts what is on screen, for browsers that wait for one.
   // A click on a video is its own play or pause, handled above.
   const nudge = (e) => {
-    if (e.target.closest?.(".hero-window, .screen, .inline-wrap")) return;
+    if (e.target.closest?.(".hero-window, .screen, .inline-wrap, .clip")) return;
     ["pointerdown", "keydown"].forEach((n) => removeEventListener(n, nudge));
     document.querySelectorAll("video").forEach((v) => { if (v.src || v.currentSrc) { const r = v.getBoundingClientRect(); if (r.bottom > 0 && r.top < innerHeight && (v.classList.contains("on") || !v.closest(".screen"))) play(v); } });
   };
@@ -608,7 +689,11 @@ footer a:hover { color: var(--text); }
   const inline = new IntersectionObserver((entries) => {
     for (const e of entries) { const v = e.target; if (e.isIntersecting) { load(v); play(v); } else v.pause(); }
   }, { threshold: .4 });
-  document.querySelectorAll(".inline-video").forEach((v) => inline.observe(v));
+  document.querySelectorAll(".inline-video, .clip video").forEach((v) => inline.observe(v));
+  // The recording panel counts, as it does while recording.
+  const hudTime = document.getElementById("hud-time");
+  let hudSeconds = 5;
+  if (!still) setInterval(() => { hudSeconds = (hudSeconds + 1) % 600; hudTime.textContent = "Recording " + Math.floor(hudSeconds / 60) + ":" + String(hudSeconds % 60).padStart(2, "0"); }, 1000);
 
   // ------------------------------------------------------------ privacy, blacked out word group by word group
   const secrets = [...document.querySelectorAll(".secret")], privateText = document.getElementById("private-text");

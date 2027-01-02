@@ -81,9 +81,9 @@ network you trust.
   the clipboard holds a picture the size of the screen that no program put there, never what it shows, and then opens
   its capture screen.
 - It never uses the camera. It uses the microphone only if you turn on "Record your microphone" in Settings, Screen
-  recording, and then only while a video is being recorded; Windows shows its microphone icon in the taskbar
-  meanwhile. Your voice goes into that video on this computer and nowhere else. Screen recordings also contain the sound
-  your computer plays; this can be turned off.
+  recording, and then only while a video is being recorded; ScreenVault's recording panel and Windows' taskbar both
+  show a microphone meanwhile. Your voice goes into that video on this computer and nowhere else. Screen recordings also
+  contain the sound your computer plays; this can be turned off.
 - It does not take screenshots by itself. While you make a step guide, each click takes one, until you press Save guide
   or Discard. To write "Click “Save”" under a step, ScreenVault reads the name of what was clicked, the way screen
   readers do. Only the names of clicked buttons and the like go into the guide, never what you type.

@@ -861,6 +861,7 @@
     "Make a step guide": "Créer un guide pas à pas",
     "Every click takes a screenshot with a number where you clicked. Press it again to save the guide.": "Chaque clic prend une capture, avec un numéro là où vous avez cliqué. Appuyez de nouveau pour enregistrer le guide.",
     "Save guide": "Enregistrer le guide",
+    "Undo step": "Annuler l’étape",
     "Step guide": "Guide pas à pas",
     "Step guide failed": "Le guide pas à pas a échoué",
     "Step guides end after 30 steps.": "Les guides pas à pas s'arrêtent après 30 étapes.",

@@ -150,6 +150,9 @@ impl State {
             let _ = reply.send(!escape);
             return;
         }
+        // Other windows that stay on top, clicked meanwhile, must not hide it.
+        // SAFETY: our own window; neither moved nor activated.
+        let _ = unsafe { SetWindowPos(c.window, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
         if left != c.shown {
             c.shown = left;
             c.draw();

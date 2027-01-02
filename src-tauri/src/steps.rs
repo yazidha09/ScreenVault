@@ -107,6 +107,11 @@ pub fn record(buttons: &Receiver<HudButton>, counted: &dyn Fn(usize)) -> Option<
         match buttons.recv_timeout(POLL) {
             Ok(HudButton::Done) => return Some(steps),
             Ok(HudButton::Cancel) | Err(RecvTimeoutError::Disconnected) => return None,
+            Ok(HudButton::Undo) => {
+                // A click that was a mistake.
+                steps.pop();
+                counted(steps.len());
+            }
             Err(RecvTimeoutError::Timeout) => {}
         }
         for (i, key) in keys.into_iter().enumerate() {
@@ -224,6 +229,16 @@ impl Namer {
             unsafe {
                 let ready = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
                 if let Ok(ui) = CoCreateInstance::<_, IUIAutomation>(&CUIAutomation, None, CLSCTX_INPROC_SERVER) {
+                    // Browsers and apps made like them name their buttons only once something has asked: ask
+                    // now, so that the first click already gets its name.
+                    let mut here = POINT::default();
+                    if GetCursorPos(&mut here).is_ok() {
+                        let _ = ui.ElementFromPoint(here).and_then(|e| e.CurrentName());
+                    }
+                    let front = GetForegroundWindow();
+                    if !front.is_invalid() {
+                        let _ = ui.ElementFromHandle(front).and_then(|e| e.CurrentName());
+                    }
                     for (p, reply) in questions {
                         let name = ui.ElementFromPoint(p).and_then(|e| e.CurrentName()).map(|n| n.to_string());
                         let _ = reply.send(name.ok());
@@ -372,7 +387,7 @@ mod tests {
         }
     }
 
-    /// Real clicks become steps: one, a double one, a right one. Clicks on the screen, so run it with a test
+    /// Real clicks become steps: one, a double one, a right one, and one taken back with Undo step. Clicks on the screen, so run it with a test
     /// picture covering the screen. SCREENVAULT_DUMP=guide.ppm to look at the guide.
     #[test]
     #[ignore = "clicks on the screen"]
@@ -406,6 +421,11 @@ mod tests {
             click(w * 2 / 3, h / 3, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP);
             pause();
             click(w / 2, h * 2 / 3, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP);
+            pause();
+            click(w / 4, h * 3 / 4, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP);
+            pause();
+            // That last one was a mistake.
+            press.send(HudButton::Undo).unwrap();
             pause();
             press.send(HudButton::Done).unwrap();
         });
