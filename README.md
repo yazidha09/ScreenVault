@@ -35,7 +35,9 @@ Fast, free and private, for Windows. No account, nothing is uploaded.
 | **Copies tables** | Rows and columns out of a picture, pasted into Excel or Google Sheets as real cells. |
 | **Helps you clean up** | Suggests old codes, copies, missing files and forgotten screenshots. Nothing goes without your OK. |
 | **Searches inside PDFs** | Scanned ones too: every page is read like a screenshot, and a search shows the page it found. Optional. |
-| **Records the screen** | As a video with sound, or as a GIF, and trims it afterwards. |
+| **Records the screen** | As a video with the computer's sound and your voice if you like, or as a GIF, and trims it afterwards. Click a window to record only it, even when it moves. |
+| **Makes step guides** | Every click becomes a numbered screenshot with what was clicked, all in one picture to send to someone. |
+| **Waits for you** | A timer gives you time to open a menu before the screenshot. |
 | **Captures long pages** | Scrolls by itself and makes one long picture. |
 | **Takes screenshots from your phone** | Scan a QR code, choose screenshots on the phone, and they arrive over your Wi-Fi. No app, no account, no cloud. |
 | **Measures** | A ruler on the capture screen measures distances in pixels. |
@@ -92,7 +94,7 @@ ScreenVault.exe. Nothing is installed: everything stays in its Data folder. Its 
 > **Why does Windows warn me?** Windows shows this for every new program whose maker has not paid for a signing
 > certificate. It does not mean that something bad was found. Only continue if you downloaded the file from
 > **github.com/yazidha09/ScreenVault**. To be completely sure, compare its fingerprint with the one on the download
-> page. In PowerShell: `Get-FileHash "$HOME\Downloads\ScreenVault_0.9.2_x64-setup.exe"`
+> page. In PowerShell: `Get-FileHash "$HOME\Downloads\ScreenVault_0.9.3_x64-setup.exe"`
 
 This is an early version. It works well on the computers it has been tested on, but you may find problems others have
 not. Please [tell me about them](https://github.com/yazidha09/ScreenVault/issues/new?template=bug_report.yml).

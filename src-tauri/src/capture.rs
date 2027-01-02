@@ -15,6 +15,11 @@ const AFTER_SESSION: Duration = Duration::from_millis(1_200);
 
 /// Starts a capture in the background. `from_window` hides our window so it is not in the way.
 pub fn start(app: &AppHandle, mode: Mode, from_window: bool) {
+    start_after(app, mode, from_window, false);
+}
+
+/// As `start`, after the timer: time to open a menu, which the capture screen then shows as it is.
+pub fn start_after(app: &AppHandle, mode: Mode, from_window: bool, timer: bool) {
     // While something is being recorded, every one of these shortcuts ends it. Opening the capture screen
     // instead would cover everything with a still picture, as if the computer had frozen, while the
     // recording goes on behind it.
@@ -39,7 +44,22 @@ pub fn start(app: &AppHandle, mode: Mode, from_window: bool) {
             editor::prepare(&app); // ready by the time something is selected
         }
         let window = app.get_webview_window("main").filter(|_| from_window);
-        let picked = pick(&app, mode, window.as_ref());
+        let (mut mode, mut wait) = (mode, timer);
+        let picked = loop {
+            if wait {
+                if let Some(w) = &window {
+                    hide_at_once(w);
+                }
+                if !countdown(&app) {
+                    break Ok(Picked::Cancelled);
+                }
+            }
+            match pick(&app, mode, window.as_ref()) {
+                // D on the capture screen: it closes, and opens again after the timer.
+                Ok(Picked::Timer(later)) => (mode, wait) = (later, true),
+                other => break other,
+            }
+        };
         let vault = app.state::<Vault>();
         let _saving = Saving::start(&vault);
         let live = matches!(picked, Ok(Picked::Area { .. }));
@@ -168,6 +188,19 @@ fn pick(app: &AppHandle, mode: Mode, window: Option<&WebviewWindow>) -> Result<P
     Ok(windows_tool::pick()?.map_or(Picked::Cancelled, |shot| Picked::Image { shot, mode, from: None }))
 }
 
+/// Counts down the seconds chosen in Settings. False if the user pressed Esc.
+fn countdown(app: &AppHandle) -> bool {
+    let vault = app.state::<Vault>();
+    let settings = vault.pipeline.settings();
+    match &vault.snipper {
+        Some(s) => s.countdown(settings.timer_seconds.clamp(1, 60), accent(&settings)),
+        None => {
+            std::thread::sleep(Duration::from_secs(settings.timer_seconds.clamp(1, 60) as u64));
+            true
+        }
+    }
+}
+
 /// Starts drawing on the live screen, or ends it. `from_window` moves our window out of the way first.
 pub fn ink(app: &AppHandle, from_window: bool) {
     let vault = app.state::<Vault>();
@@ -178,6 +211,58 @@ pub fn ink(app: &AppHandle, from_window: bool) {
         }
     }
     snipper.ink(accent(&vault.pipeline.settings()));
+}
+
+/// Starts a step guide: a screenshot at every click. The same shortcut, or Save guide, ends it.
+pub fn steps(app: &AppHandle, from_window: bool) {
+    let just_ended = app.state::<Vault>().session_ended.lock().unwrap().is_some_and(|t| t.elapsed() < AFTER_SESSION);
+    if finish_session(app) || just_ended && !from_window {
+        return;
+    }
+    if app.state::<Vault>().capturing.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let busy = Busy(app.clone());
+    app.state::<Vault>().pipeline.begin();
+    let app = app.clone();
+    std::thread::spawn(move || {
+        // Out of the way, but still in the taskbar: the guide may be about ScreenVault itself.
+        let window = app.get_webview_window("main").filter(|_| from_window);
+        if let Some(w) = &window {
+            let _ = w.minimize();
+        }
+        let made = make_guide(&app, busy, from_window);
+        if window.is_some() {
+            show_window(&app); // where the new guide is announced
+        }
+        if let Err(e) = made {
+            card(&app, "Step guide failed", &e.to_string(), None, None);
+        }
+    });
+}
+
+fn make_guide(app: &AppHandle, busy: Busy, from_window: bool) -> Result<()> {
+    let vault = app.state::<Vault>();
+    let accent = accent(&vault.pipeline.settings());
+    let screen = snip::screen_under_pointer();
+    let text = crate::steps::progress(0);
+    let taken = session(app, screen, text, "Save guide", false, Some(busy), |buttons, snipper| {
+        Ok(crate::steps::record(buttons, &|n| snipper.set_hud_text(crate::steps::progress(n))))
+    })?;
+    let Some(steps) = taken.filter(|s| !s.is_empty()) else { return Ok(()) };
+    let _saving = Saving::start(&vault);
+    let count = steps.len();
+    let shot = crate::steps::compose(&steps, accent).map_err(|e| Error::Invalid(e.message()))?;
+    drop(steps);
+    let note = match count {
+        crate::steps::MOST => "Step guides end after 30 steps.".to_owned(),
+        1 => "Step guide, 1 step".to_owned(),
+        n => format!("Step guide, {n} steps"),
+    };
+    if from_window {
+        show_window(app); // it announces the guide itself
+    }
+    save(app, shot, None, "Step guide", Some(&note), from_window)
 }
 
 fn accent(settings: &Settings) -> u32 {
@@ -196,7 +281,7 @@ fn hide_at_once(w: &WebviewWindow) {
 
 fn finish(app: &AppHandle, picked: Picked, from_window: bool, busy: Option<Busy>) -> Result<()> {
     match picked {
-        Picked::Cancelled => Ok(()),
+        Picked::Cancelled | Picked::Timer(_) => Ok(()),
         Picked::Color(color) => {
             copy(|c| c.set_text(color.clone()))?;
             card(app, "Color copied", &color, None, None);
@@ -222,9 +307,9 @@ fn finish(app: &AppHandle, picked: Picked, from_window: bool, busy: Option<Busy>
                 false => save(app, shot, from, "Capture", None, from_window),
             }
         }
-        Picked::Area { area, mode: Mode::Scroll, from } => scroll_through(app, area, from, from_window, busy),
-        Picked::Area { area, mode, from } => {
-            record_area(app, area, mode == Mode::Gif, from, from_window, busy)
+        Picked::Area { area, mode: Mode::Scroll, from, .. } => scroll_through(app, area, from, from_window, busy),
+        Picked::Area { area, mode, from, window } => {
+            record_area(app, area, mode == Mode::Gif, from, window, from_window, busy)
         }
     }
 }
@@ -340,6 +425,7 @@ fn session<T>(
     area: Rect,
     text: String,
     done: &'static str,
+    border: bool,
     busy: Option<Busy>,
     work: impl FnOnce(&std::sync::mpsc::Receiver<HudButton>, &snip::Snipper) -> Result<T>,
 ) -> Result<T> {
@@ -360,7 +446,7 @@ fn session<T>(
     let _ended = Ended(&vault, snipper, busy);
     let buttons_shown = vec![(HudButton::Done, done), (HudButton::Cancel, "Discard")];
     let accent = accent(&vault.pipeline.settings());
-    snipper.show_hud(Hud { area, text, buttons: buttons_shown, accent }, clicks);
+    snipper.show_hud(Hud { area, text, buttons: buttons_shown, accent, border }, clicks);
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(&buttons, snipper)))
         .unwrap_or_else(|_| Err(Error::Invalid("Something went wrong while recording.".into())))
 }
@@ -372,7 +458,7 @@ fn scroll_through(
     from_window: bool,
     busy: Option<Busy>,
 ) -> Result<()> {
-    let long = session(app, area, "Scrolling".into(), "Done", busy, |buttons, snipper| {
+    let long = session(app, area, "Scrolling".into(), "Done", true, busy, |buttons, snipper| {
         scroll::capture(area, buttons, &|height| snipper.set_hud_text(format!("Scrolling: {height} px")))
     })?;
     let Some(long) = long else { return Ok(()) };
@@ -385,11 +471,14 @@ fn record_area(
     area: Rect,
     gif: bool,
     from: Option<Source>,
+    window: Option<isize>,
     from_window: bool,
     busy: Option<Busy>,
 ) -> Result<()> {
     let vault = app.state::<Vault>();
     let settings = vault.pipeline.settings();
+    // A clicked window is followed wherever it goes, where Windows can do that.
+    let follow = window.filter(|_| snip::follow::supported());
     std::fs::create_dir_all(&settings.cache_dir)?;
     let name = format!("recording-{}.{}", screenvault_core::now_ms(), if gif { "gif" } else { "mp4" });
     let file = settings.cache_dir.join(name);
@@ -399,20 +488,22 @@ fn record_area(
         fps: settings.record_fps,
         quality: settings.video_quality,
         sound: settings.record_sound,
+        microphone: settings.record_microphone,
+        follow,
         pointer: settings.record_pointer,
         clicks: settings.record_clicks,
         keys: settings.record_keys,
     };
     let clock = |s: u64| format!("{}:{:02}", s / 60, s % 60);
     let limit = if gif { record::GIF_LIMIT } else { record::VIDEO_LIMIT }.as_secs();
-    let recorded = session(app, area, "Recording".into(), "Stop and save", busy, |buttons, snipper| {
-        let length = record::record(&options, &file, buttons, &|seconds| {
+    let recorded = session(app, area, "Recording".into(), "Stop and save", follow.is_none(), busy, |buttons, snipper| {
+        let recorded = record::record(&options, &file, buttons, &|seconds| {
             // The limit is mentioned once it matters.
             let left = limit.saturating_sub(seconds);
             let rest = if gif || left <= 60 { format!(" of {}", clock(limit)) } else { String::new() };
             snipper.set_hud_text(format!("Recording {}{rest}", clock(seconds)));
         })?;
-        if gif && length.is_some() {
+        if gif && recorded.is_some() {
             let shrink = |percent| {
                 snipper.show_progress(format!("Making it smaller: {percent}%"));
                 !vault.quitting.load(Ordering::Acquire)
@@ -422,10 +513,10 @@ fn record_area(
                 eprintln!("the GIF stays large: {e}");
             }
         }
-        Ok(length)
+        Ok(recorded)
     });
-    let length = match recorded {
-        Ok(Some(length)) => length,
+    let (length, problem) = match recorded {
+        Ok(Some(r)) => (r.length, r.note),
         other => {
             let _ = std::fs::remove_file(&file);
             return other.map(drop);
@@ -442,7 +533,7 @@ fn record_area(
     }
     // Otherwise it would look as if it had ended by itself.
     let at_limit = length as u64 >= limit * 1000;
-    let note = at_limit.then_some(if gif { "GIFs end after one minute." } else { "Videos end after 30 minutes." });
+    let note = at_limit.then_some(if gif { "GIFs end after one minute." } else { "Videos end after 30 minutes." }).or(problem);
     announce(app, "Recording saved", body, note, from, picture, id, from_window);
     Ok(())
 }

@@ -4,6 +4,8 @@
 //! card shown after a capture, and the border and panel shown while recording or scrolling. Opening the overlay therefore only means copying the screen and
 //! showing a window; no program has to start and the clipboard is not involved.
 
+mod countdown;
+pub mod follow;
 mod gdi;
 mod geometry;
 mod hud;
@@ -86,11 +88,14 @@ pub struct Source {
 pub enum Picked {
     Image { shot: Shot, mode: Mode, from: Option<Source> },
     /// Part of the desktop, in its coordinates, for the modes that work on the living screen.
-    Area { area: Rect, mode: Mode, from: Option<Source> },
+    /// `window`: a window was clicked, to be followed wherever it goes while it is recorded.
+    Area { area: Rect, mode: Mode, from: Option<Source>, window: Option<isize> },
     /// `#RRGGBB`
     Color(String),
     /// What the ruler measured, as "240 px".
     Length(String),
+    /// Close, wait for the timer, then open again in this mode (key D).
+    Timer(Mode),
     /// Several parts marked with Ctrl, in order; `together`: joined into one picture.
     Parts { parts: Vec<(Shot, Option<Source>)>, together: bool },
     Cancelled,
@@ -121,6 +126,8 @@ enum Work {
     TakeScreen,
     /// The screen under the pointer, at once, with nothing shown.
     Grab(Sender<Option<(Shot, Option<Source>)>>),
+    /// Counts down before a capture (countdown.rs); answers false if it was cancelled.
+    Countdown { seconds: u32, accent: u32, reply: Sender<bool> },
     /// Drawing on the live screen (ink.rs).
     Ink { accent: u32 },
 }
@@ -149,6 +156,7 @@ impl Snipper {
                     open: Box::new(open),
                     capture: Box::new(capture),
                     ink: None,
+                    countdown: None,
                     pick: None,
                     last: None,
                     shown: None,
@@ -217,6 +225,13 @@ impl Snipper {
         self.send(Work::Ink { accent });
     }
 
+    /// Counts down on the screen; blocks until it is over. False if the user pressed Esc.
+    pub fn countdown(&self, seconds: u32, accent: u32) -> bool {
+        let (reply, result) = channel();
+        self.send(Work::Countdown { seconds, accent, reply });
+        result.recv().unwrap_or(false)
+    }
+
     pub fn take_screen(&self) {
         self.send(Work::TakeScreen);
     }
@@ -264,6 +279,19 @@ fn grab_screen() -> Result<(Shot, Option<Source>)> {
     }
 }
 
+/// The whole monitor the pointer is on, in desktop coordinates.
+pub fn screen_under_pointer() -> Rect {
+    // SAFETY: plain queries with correctly sized outputs.
+    unsafe {
+        let mut p = POINT::default();
+        let _ = GetCursorPos(&mut p);
+        let monitor = MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST);
+        let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        let _ = GetMonitorInfoW(monitor, &mut info);
+        Rect::from(info.rcMonitor)
+    }
+}
+
 /// Waits until windows that were just hidden are really gone from the screen.
 pub fn wait_for_screen() {
     for _ in 0..2 {
@@ -308,6 +336,8 @@ struct State {
     /// Oldest first.
     pins: Vec<pin::PinView>,
     capture: Box<dyn Fn()>,
+    /// The timer before a capture.
+    countdown: Option<countdown::Countdown>,
     /// Drawing on the live screen, while it goes on.
     ink: Option<ink::Ink>,
 }
@@ -365,6 +395,7 @@ fn create_windows() -> Result<[HWND; 4]> {
         }
         pin::register()?;
         ink::register()?;
+        countdown::register()?;
         Ok([window, card, border, panel])
     }
 }
@@ -408,6 +439,7 @@ impl State {
                     let _ = reply.send(taken.ok());
                 }
                 Work::Ink { accent } => self.start_ink(accent),
+                Work::Countdown { seconds, accent, reply } => self.start_countdown(seconds, accent, reply),
                 Work::Pick { mode, accent, reply } => {
                     self.hide_card(); // it must not appear in the picture
                     if let Err(e) = self.begin(mode, accent, reply) {
@@ -541,7 +573,8 @@ impl State {
                 handle: w.handle,
             });
             if mode.is_live() {
-                return Picked::Area { area: on_desktop, mode, from };
+                let window = p.overlay.clicked(&area).filter(|_| matches!(mode, Mode::Video | Mode::Gif));
+                return Picked::Area { area: on_desktop, mode, from, window };
             }
             let (rgba, width, height) = p.overlay.crop(&area);
             Picked::Image { shot: Shot { rgba, width, height }, mode, from }
@@ -639,6 +672,10 @@ impl State {
                 if let Some(area) = area.filter(|a| !a.is_empty()) {
                     self.take(area);
                 }
+            }
+            VK_D if !o.measuring => {
+                let mode = o.mode;
+                self.finish(|_| Picked::Timer(mode));
             }
             VK_B => {
                 o.bar_low = !o.bar_low;
@@ -1131,7 +1168,7 @@ mod tests {
         let snipper = Snipper::start(|_| {}, || {}).unwrap();
         let (clicks, pressed) = channel();
         let buttons = vec![(HudButton::Done, "Stop and save"), (HudButton::Cancel, "Discard")];
-        snipper.show_hud(Hud { area: Rect::new(60, 60, 200, 120), text: "Test".into(), buttons, accent: 0x7c8cff }, clicks);
+        snipper.show_hud(Hud { area: Rect::new(60, 60, 200, 120), text: "Test".into(), buttons, accent: 0x7c8cff, border: true }, clicks);
         let panel = own_window("ScreenVaultPanel");
         let calm = |what: &str| {
             let start = Instant::now();
@@ -1259,5 +1296,31 @@ mod tests {
         // SAFETY: plain queries.
         let gone = unsafe { !IsWindow(Some(layer)).as_bool() && !IsWindow(Some(bar)).as_bool() };
         assert_eq!((drawn, undone, through, back, asked, gone), (true, true, true, true, true, true));
+    }
+
+    /// The timer shows its countdown at the top of the screen, then lets the capture go on.
+    #[test]
+    #[ignore = "shows the countdown on the screen for a moment"]
+    fn the_timer_counts_down_then_lets_the_capture_go_on() {
+        use windows::Win32::UI::HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
+        // SAFETY: plain call; fails harmlessly when the awareness is already set.
+        let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+        let snipper = Snipper::start(|_| {}, || {}).unwrap();
+        let (sender, seen) = channel();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            let window = own_window("ScreenVaultCountdown");
+            // SAFETY: plain queries.
+            let visible = unsafe { IsWindowVisible(window) }.as_bool();
+            let _ = sender.send(visible);
+        });
+        let start = Instant::now();
+        assert!(snipper.countdown(2, 0x7c8cff), "not cancelled");
+        let waited = start.elapsed();
+        assert!(waited >= Duration::from_millis(1_950) && waited < Duration::from_millis(2_400), "{waited:?}");
+        assert!(seen.recv().unwrap(), "shown while counting");
+        // Gone once it is over, so it is never in the capture.
+        let gone = unsafe { FindWindowW(Wide::new("ScreenVaultCountdown").ptr(), None) };
+        assert!(gone.is_err() || !unsafe { IsWindowVisible(gone.unwrap()) }.as_bool());
     }
 }

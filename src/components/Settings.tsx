@@ -198,6 +198,16 @@ function General({ hook, s }: TabProps) {
           on={s.copyTextAfterCapture}
           set={(v) => save({ copyTextAfterCapture: v })}
         />
+        <Field
+          name="Timer"
+          hint="Time to open a menu before the capture screen appears. Use “Screenshot with timer”, or press D on the capture screen."
+        >
+          <select value={s.timerSeconds} onChange={(e) => save({ timerSeconds: Number(e.target.value) })}>
+            <option value={3}>3 seconds</option>
+            <option value={5}>5 seconds</option>
+            <option value={10}>10 seconds</option>
+          </select>
+        </Field>
       </Group>
       <Group title="Screen recording">
         <Field
@@ -232,9 +242,15 @@ function General({ hook, s }: TabProps) {
         </Field>
         <Toggle
           name="Record the computer's sound"
-          hint="What you hear is in the video. The microphone is never used."
+          hint="What you hear is in the video."
           on={s.recordSound}
           set={(v) => save({ recordSound: v })}
+        />
+        <Toggle
+          name="Record your microphone"
+          hint="Your voice is in the video too, for tutorials. Only while a video is recorded, never for GIFs. Windows shows a microphone icon in the taskbar meanwhile."
+          on={s.recordMicrophone}
+          set={(v) => save({ recordMicrophone: v })}
         />
         <Toggle
           name="Show the mouse pointer"

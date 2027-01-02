@@ -257,7 +257,7 @@ fn typed_name(key: VIRTUAL_KEY) -> Option<String> {
 
 /// Draws a ring (or a disc, without `thickness`) over pixels, `opacity` from 0 to 1, smooth at its edges.
 #[allow(clippy::too_many_arguments)]
-fn ring(pixels: &mut [u32], w: i32, h: i32, (cx, cy): (f32, f32), radius: f32, thickness: Option<f32>, color: u32, opacity: f32) {
+pub fn ring(pixels: &mut [u32], w: i32, h: i32, (cx, cy): (f32, f32), radius: f32, thickness: Option<f32>, color: u32, opacity: f32) {
     let reach = radius + 2.0;
     let (left, right) = (((cx - reach).floor() as i32).max(0), ((cx + reach).ceil() as i32).min(w));
     let (top, bottom) = (((cy - reach).floor() as i32).max(0), ((cy + reach).ceil() as i32).min(h));
@@ -272,7 +272,7 @@ fn ring(pixels: &mut [u32], w: i32, h: i32, (cx, cy): (f32, f32), radius: f32, t
 }
 
 /// A rectangle with round corners: `(left, top, width, height)`.
-fn rounded(pixels: &mut [u32], w: i32, h: i32, (l, t, rw, rh): (f32, f32, f32, f32), radius: f32, color: u32, opacity: f32) {
+pub fn rounded(pixels: &mut [u32], w: i32, h: i32, (l, t, rw, rh): (f32, f32, f32, f32), radius: f32, color: u32, opacity: f32) {
     let (cx, cy, hx, hy) = (l + rw / 2.0, t + rh / 2.0, rw / 2.0 - radius, rh / 2.0 - radius);
     for y in (t.floor() as i32).max(0)..((t + rh).ceil() as i32).min(h) {
         for x in (l.floor() as i32).max(0)..((l + rw).ceil() as i32).min(w) {

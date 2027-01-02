@@ -19,6 +19,8 @@ pub struct Hud {
     pub text: String,
     pub buttons: Vec<(HudButton, &'static str)>,
     pub accent: u32,
+    /// A border around the area. Left out where it would be in the way or follows something else.
+    pub border: bool,
 }
 
 pub struct HudView {
@@ -74,7 +76,9 @@ impl HudView {
             let _ = DeleteObject(hole.into());
             SetWindowRgn(border, Some(ring), true);
             let quiet = SWP_SHOWWINDOW | SWP_NOACTIVATE;
-            let _ = SetWindowPos(border, Some(HWND_TOPMOST), outer.left, outer.top, outer.width(), outer.height(), quiet);
+            if view.hud.border {
+                let _ = SetWindowPos(border, Some(HWND_TOPMOST), outer.left, outer.top, outer.width(), outer.height(), quiet);
+            }
             let _ = SetWindowPos(panel, Some(HWND_TOPMOST), left, top, w, h, quiet);
             let _ = InvalidateRect(Some(border), None, false);
             let _ = InvalidateRect(Some(panel), None, false);
@@ -144,6 +148,7 @@ mod tests {
                 text: LONGEST.into(),
                 buttons: vec![(HudButton::Done, "Stop and save"), (HudButton::Cancel, "Discard")],
                 accent: 0x7c8cff,
+                border: true,
             };
             // Without windows only the drawing happens.
             let view = HudView::show(hud, HWND::default(), HWND::default(), &Rect::new(0, 0, 1920, 1080), scale).unwrap();

@@ -165,6 +165,11 @@ impl Overlay {
         self.windows.iter().find(|w| w.area.contains(p))
     }
 
+    /// The window that was clicked to select `area`, rather than an area dragged.
+    pub fn clicked(&self, area: &Rect) -> Option<isize> {
+        self.window_at(self.pointer).filter(|w| !self.dragging && w.area == *area).map(|w| w.handle)
+    }
+
     /// The window that `area` shows: the clicked one, or else the one that fills most of it. None if
     /// the area is a mixture or mostly desktop.
     pub fn subject(&self, area: &Rect) -> Option<&Window> {
@@ -306,10 +311,10 @@ impl Overlay {
             Mode::Text => "Select text to copy",
             Mode::Table => "Select a table to copy",
             Mode::Scroll => "Select the part that scrolls",
-            Mode::Video | Mode::Gif => "Select what to record",
+            Mode::Video | Mode::Gif => "Drag an area, or click a window to follow it",
         };
         let bar = if self.bar_low { "Bar to top" } else { "Bar to bottom" };
-        vec![("", what), ("F", "Full screen"), ("R", "Last area"), ("C", "Copy color"), ("M", "Measure"), ("B", bar), ("Esc", "Cancel")]
+        vec![("", what), ("F", "Full screen"), ("R", "Last area"), ("D", "Timer"), ("C", "Copy color"), ("M", "Measure"), ("B", bar), ("Esc", "Cancel")]
     }
 
     fn button_width(&self, (_, name, key): &(Mode, &str, &str)) -> i32 {
@@ -577,7 +582,7 @@ impl Overlay {
 }
 
 /// Dark or light text, whichever is readable on the accent colour.
-fn on_accent(accent: u32) -> u32 {
+pub(super) fn on_accent(accent: u32) -> u32 {
     let (r, g, b) = (accent >> 16 & 255, accent >> 8 & 255, accent & 255);
     if r * 3 + g * 6 + b > 1_150 { 0x0c0e1a } else { 0xffffff }
 }
@@ -592,7 +597,7 @@ mod tests {
         for (i, p) in shot.pixels_mut().iter_mut().enumerate() {
             *p = i as u32;
         }
-        let window = |area, title: &str| Window { area, handle: 0, title: title.into() };
+        let window = |area, title: &str| Window { area, handle: if title == "front" { 1 } else { 2 }, title: title.into() };
         let windows =
             vec![window(Rect::new(50, 50, 100, 80), "front"), window(Rect::new(20, 20, 300, 200), "behind")];
         let monitors = vec![Monitor { area: Rect::new(0, 0, 400, 300), scale: 1.0 }];
@@ -640,6 +645,13 @@ mod tests {
         o.press();
         o.point_at((62, 61));
         assert_eq!(o.selection(), Rect::new(50, 50, 100, 80));
+        // A clicked window can be followed while it is recorded; an area dragged over it cannot.
+        assert_eq!(o.clicked(&o.selection()), Some(1));
+        o.point_at((140, 120));
+        assert_eq!(o.clicked(&o.selection()), None, "dragged");
+        let mut o = overlay();
+        o.point_at((390, 290));
+        assert_eq!(o.clicked(&o.selection()), None, "the desktop is no window");
     }
 
     #[test]

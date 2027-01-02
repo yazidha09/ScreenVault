@@ -103,6 +103,36 @@ impl Canvas {
         }
     }
 
+    /// Draws all of this over `target`, as large as fits without changing its shape, in the middle.
+    /// The rest of `target` is black.
+    pub fn fit_to(&self, target: &Canvas) {
+        // One column or row more, as with a window of odd size in a video: left out, rather than
+        // squeezed in, which would blur everything.
+        if (0..=1).contains(&(self.width - target.width)) && (0..=1).contains(&(self.height - target.height)) {
+            // SAFETY: both canvases are alive.
+            let _ = unsafe { BitBlt(target.dc, 0, 0, target.width, target.height, Some(self.dc), 0, 0, SRCCOPY) };
+            return;
+        }
+        let (w, h) = (self.width.max(1) as f32, self.height.max(1) as f32);
+        let scale = (target.width as f32 / w).min(target.height as f32 / h);
+        // Within a pixel of the whole target, it is the whole target: no thin black line.
+        let near = |v: f32, whole: i32| if (v.round() as i32 - whole).abs() <= 1 { whole } else { (v.round() as i32).clamp(1, whole) };
+        let (dw, dh) = (near(w * scale, target.width), near(h * scale, target.height));
+        let (x, y) = ((target.width - dw) / 2, (target.height - dh) / 2);
+        if (dw, dh) != (target.width, target.height) {
+            target.fill(&target.bounds(), 0);
+        }
+        // SAFETY: both canvases are alive.
+        unsafe {
+            if (dw, dh) == (self.width, self.height) {
+                let _ = BitBlt(target.dc, x, y, dw, dh, Some(self.dc), 0, 0, SRCCOPY);
+            } else {
+                SetStretchBltMode(target.dc, HALFTONE);
+                let _ = StretchBlt(target.dc, x, y, dw, dh, Some(self.dc), 0, 0, self.width, self.height, SRCCOPY);
+            }
+        }
+    }
+
     pub fn fill(&self, area: &Rect, rgb: u32) {
         if area.is_empty() {
             return;

@@ -3,7 +3,7 @@
 **Your screenshots stay on your computer.** ScreenVault has no account, no server, no tracking and no ads. I, the maker,
 cannot see your pictures, what you search for, or that you use ScreenVault at all.
 
-*Applies to ScreenVault 0.9.2. Last changed on 29 December 2026.*
+*Applies to ScreenVault 0.9.3. Last changed on 2 January 2027.*
 
 ## What is kept, and where
 
@@ -80,8 +80,13 @@ network you trust.
   then copies the screen to the clipboard instead of telling ScreenVault about the key. ScreenVault checks only whether
   the clipboard holds a picture the size of the screen that no program put there, never what it shows, and then opens
   its capture screen.
-- It never uses the microphone or camera. Screen recordings contain the sound your computer plays; this can be turned off.
-- It does not take screenshots by itself.
+- It never uses the camera. It uses the microphone only if you turn on "Record your microphone" in Settings, Screen
+  recording, and then only while a video is being recorded; Windows shows its microphone icon in the taskbar
+  meanwhile. Your voice goes into that video on this computer and nowhere else. Screen recordings also contain the sound
+  your computer plays; this can be turned off.
+- It does not take screenshots by itself. While you make a step guide, each click takes one, until you press Save guide
+  or Discard. To write "Click “Save”" under a step, ScreenVault reads the name of what was clicked, the way screen
+  readers do. Only the names of clicked buttons and the like go into the guide, never what you type.
 - It sends no reports about how you use it, and none when it crashes.
 
 ## What I do not control

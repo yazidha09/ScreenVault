@@ -199,11 +199,15 @@ export interface Settings {
   recordShortcut: string;
   screenShortcut: string;
   inkShortcut: string;
+  stepsShortcut: string;
+  /** Seconds the timer waits: 3, 5 or 10. */
+  timerSeconds: number;
   recordFps: number;
   videoQuality: "small" | "normal" | "high";
   /** Largest size of a GIF in MB. */
   gifSize: number;
   recordSound: boolean;
+  recordMicrophone: boolean;
   recordPointer: boolean;
   recordClicks: boolean;
   recordKeys: boolean;
@@ -276,7 +280,7 @@ export interface UpdateFound {
   /** Plain text from the release. */
   notes: string;
 }
-export type CaptureMode = "image" | "screen" | "ink" | "edit" | "text" | "table" | "scroll" | "video" | "gif";
+export type CaptureMode = "image" | "screen" | "timer" | "ink" | "steps" | "edit" | "text" | "table" | "scroll" | "video" | "gif";
 export interface DraftInfo {
   number: number;
   width: number;

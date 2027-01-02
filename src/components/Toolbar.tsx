@@ -27,8 +27,10 @@ const FORMATS = ["png", "jpg", "webp", "gif", "bmp", "tiff"];
 const nameOf = (format: string) => (format === "mp4" ? "Video" : format.toUpperCase());
 export const CAPTURES: [CaptureMode, IconName, string][] = [
   ["screen", "image", "Whole screen, at once"],
+  ["timer", "timer", "Screenshot with timer"],
   ["edit", "edit", "Draw or blur"],
   ["ink", "draw", "Draw on the screen"],
+  ["steps", "guide", "Make a step guide"],
   ["text", "text", "Copy text"],
   ["table", "table", "Copy table"],
   ["scroll", "scroll", "Scrolling page"],

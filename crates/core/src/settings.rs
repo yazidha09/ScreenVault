@@ -189,12 +189,19 @@ pub struct Settings {
     pub screen_shortcut: String,
     /// Draws on the live screen.
     pub ink_shortcut: String,
+    /// Makes a step guide: a screenshot at every click, with what was clicked.
+    pub steps_shortcut: String,
+    /// Seconds the timer waits before the capture screen opens: 3, 5 or 10.
+    pub timer_seconds: u32,
     /// Pictures per second in videos.
     pub record_fps: u32,
     pub video_quality: VideoQuality,
     /// Largest size of a GIF in MB. Longer or busier ones are made coarser to fit.
     pub gif_size: u32,
+    /// What the computer plays, in videos.
     pub record_sound: bool,
+    /// The microphone, in videos. Off unless the user turns it on.
+    pub record_microphone: bool,
     /// Rings where the mouse clicks, in recordings.
     pub record_clicks: bool,
     /// Keyboard shortcuts in recordings; never what is typed.
@@ -259,10 +266,13 @@ impl Default for Settings {
             record_shortcut: "Alt+Shift+V".into(),
             screen_shortcut: "Ctrl+PrintScreen".into(),
             ink_shortcut: "Alt+Shift+W".into(),
+            steps_shortcut: "Alt+Shift+G".into(),
+            timer_seconds: 3,
             record_fps: 30,
             video_quality: VideoQuality::Normal,
             gif_size: 10,
             record_sound: true,
+            record_microphone: false,
             record_clicks: true,
             record_keys: true,
             record_pointer: true,

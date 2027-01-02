@@ -249,6 +249,12 @@ pub fn capture(app: AppHandle, mode: String) {
     if mode == "ink" {
         return cap::ink(&app, true);
     }
+    if mode == "steps" {
+        return cap::steps(&app, true);
+    }
+    if mode == "timer" {
+        return cap::start_after(&app, Mode::Image, true, true);
+    }
     let mode = match mode.as_str() {
         "edit" => Mode::Edit,
         "text" => Mode::Text,

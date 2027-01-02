@@ -103,6 +103,9 @@ export function Shortcuts({ hook, s }: { hook: SettingsHook; s: Settings }) {
         <Field name="Draw on the screen" hint="Draw over anything while it stays live, then take a screenshot with the drawing. Press it again to stop.">
           <GlobalShortcut value={s.inkShortcut} onChange={(v) => save({ inkShortcut: v })} />
         </Field>
+        <Field name="Make a step guide" hint="Every click takes a screenshot with a number where you clicked. Press it again to save the guide.">
+          <GlobalShortcut value={s.stepsShortcut} onChange={(v) => save({ stepsShortcut: v })} />
+        </Field>
       </Group>
       {[...new Set(ACTIONS.map((a) => a.group))].map((g) => (
         <Group key={g} title={g}>

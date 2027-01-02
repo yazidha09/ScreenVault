@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.3
+
+- Timer: "Screenshot with timer" under Capture (or in the tray menu), or D on the capture screen. A small countdown
+  gives you 3 seconds (or 5 or 10, in Settings, Capture) to open a menu, then the capture screen opens with the menu
+  still there. Esc cancels.
+- Step guides: "Make a step guide" under Capture, in the tray menu, or Alt+Shift+G. Every click takes a screenshot with a
+  numbered ring where you clicked and a line such as "Click “Save”", with the program's name. Save guide puts all the
+  steps into one long picture, ready to send to someone who needs to do the same. Nothing you type is noted.
+- Record your microphone, for tutorials: Settings, Screen recording. Off unless you turn it on, and used only while a
+  video is recorded. Your voice and the computer's sound go into the same video.
+- Record a window: when recording, click a window instead of dragging an area. The recording follows it when you move
+  it or change its size, and shows it even where other windows cover it. Closing the window ends the recording and
+  keeps it.
+
 ## 0.9.2
 
 - Laser pointer in drawing mode (L): lines that fade away by themselves a second later, for pointing at things on a

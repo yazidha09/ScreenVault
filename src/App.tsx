@@ -864,6 +864,7 @@ export function App() {
             [s?.recordShortcut ?? "", "Start or stop recording"],
             [s?.screenShortcut ?? "", "Whole screen, at once"],
             [s?.inkShortcut ?? "", "Draw on the screen"],
+            [s?.stepsShortcut ?? "", "Make a step guide"],
           ]}
           onEdit={() => {
             setOverlay(null);
